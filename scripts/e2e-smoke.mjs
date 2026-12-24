@@ -1066,13 +1066,13 @@ async function run() {
             'Markdown',
             'Text',
             'HTML',
-            'JSON 备份',
+            'JSON',
             '导入记录',
           ]) &&
         ['.json', '.md', '.markdown', '.txt', '.html', '.htm'].every(
           (extension) => recordsShell.importAccept?.includes(extension),
         ),
-      '记录页提供 Markdown、Text、HTML、JSON 备份和导入入口',
+      '记录页提供 Markdown、Text、HTML、JSON 和导入入口',
     );
     const recordView = await evaluate(`({
       date: document.querySelector('.record-card__date')?.textContent?.trim(),
@@ -1149,10 +1149,10 @@ async function run() {
         exports.HTML.content.includes('--accent: #a65a3a'),
       'HTML 导出为含 UTF-8、暖色主题内联 CSS 的完整独立文档',
     );
-    const parsedBackup = JSON.parse(exports['JSON 备份'].content);
+    const parsedBackup = JSON.parse(exports.JSON.content);
     check(
       /^timebook-backup-\d{4}-\d{2}-\d{2}\.json$/.test(
-        exports['JSON 备份'].filename,
+        exports.JSON.filename,
       ) &&
         parsedBackup.schema === 'timebook.records' &&
         parsedBackup.version === 1 &&
@@ -1244,7 +1244,7 @@ async function run() {
       {
         key: 'json',
         name: 'timebook-backup.json',
-        content: exports['JSON 备份'].content,
+        content: exports.JSON.content,
         mimeType: 'application/json',
       },
       {

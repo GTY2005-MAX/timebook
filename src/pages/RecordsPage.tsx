@@ -184,9 +184,9 @@ export default function RecordsPage() {
             className="button button--secondary button--small"
             type="button"
             data-export-format="json"
-            onClick={() => handleExport('json', 'JSON 备份')}
+            onClick={() => handleExport('json', 'JSON')}
           >
-            JSON 备份
+            JSON
           </button>
           <button
             className="button button--secondary button--small record-import-button"

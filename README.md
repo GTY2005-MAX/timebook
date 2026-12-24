@@ -107,7 +107,7 @@ Vite 使用相对资源路径，并且路由位于 `#` 后，因此仓库部署�
 
 ## 备份、导入与手机保存
 
-记录页的 **Markdown / Text / HTML / JSON 备份** 按钮会把全部记录按当前展示顺序导出，文件名示例：
+记录页的 **Markdown / Text / HTML / JSON** 按钮会把全部记录按当前展示顺序导出，文件名示例：
 
 ```text
 timebook-records-2026-03-14.md
