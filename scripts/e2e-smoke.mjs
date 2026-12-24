@@ -284,6 +284,7 @@ async function run() {
         detailLabelHidden: document.querySelector('label[for="detail"]')?.classList.contains('sr-only'),
         durationLabelRemoved: !document.querySelector('.duration-panel__label'),
         durationPanelLabel: durationPanel?.getAttribute('aria-label'),
+        manageHabitsLinkRemoved: ![...document.querySelectorAll('a')].some((link) => link.textContent?.trim() === '管理常做事项'),
         hash: location.hash,
         startType: start?.type,
         endType: end?.type,
@@ -304,8 +305,9 @@ async function run() {
       initial.activityLabelHidden &&
         initial.detailLabelHidden &&
         initial.durationLabelRemoved &&
-        initial.durationPanelLabel === '总时长',
-      '计时页事项、做法与总时长仅保留无障碍名称而不显示文案',
+        initial.durationPanelLabel === '总时长' &&
+        initial.manageHabitsLinkRemoved,
+      '计时页事项、做法、总时长与管理链接不显示文案',
     );
     check(
       initial.hash === '#/' || initial.hash === '',

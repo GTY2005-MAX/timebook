@@ -140,14 +140,9 @@ export default function TimerPage() {
         </div>
 
         <div className="field">
-          <div className="field__label-row">
-            <label className="sr-only" htmlFor="activity">
-              做了什么事情
-            </label>
-            <Link className="text-link" to="/habits">
-              管理常做事项
-            </Link>
-          </div>
+          <label className="sr-only" htmlFor="activity">
+            做了什么事情
+          </label>
           <input
             id="activity"
             type="text"

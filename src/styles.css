@@ -213,13 +213,6 @@ h1 {
   font-weight: 680;
 }
 
-.field__label-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: flex-end;
-  gap: var(--space-3);
-}
-
 input,
 select,
 textarea {
@@ -283,7 +276,6 @@ select:disabled {
   color: var(--color-muted);
 }
 
-.text-link,
 .inline-link {
   color: var(--color-accent);
   font-size: 13px;
@@ -292,7 +284,6 @@ select:disabled {
   white-space: nowrap;
 }
 
-.text-link:hover,
 .inline-link:hover {
   color: var(--color-accent-hover);
 }
@@ -381,7 +372,6 @@ select:disabled {
 .button:focus-visible,
 .site-nav__link:focus-visible,
 .brand:focus-visible,
-.text-link:focus-visible,
 .inline-link:focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
