@@ -550,8 +550,14 @@ async function run() {
 
     const afterRecord = await evaluate(`(() => {
       const stored = JSON.parse(localStorage.getItem('timebook.records.v1') || '[]');
+      const toast = document.querySelector('.toast');
+      const toastBounds = toast?.getBoundingClientRect();
       return {
-        toast: document.querySelector('.toast')?.textContent?.trim(),
+        toast: toast?.textContent?.trim(),
+        toastCentered: Boolean(toastBounds) &&
+          Math.abs((toastBounds.left + toastBounds.right) / 2 - window.innerWidth / 2) <= 1 &&
+          Math.abs((toastBounds.top + toastBounds.bottom) / 2 - window.innerHeight / 2) <= 1,
+        toastOpacity: toast ? parseFloat(getComputedStyle(toast).opacity) : 1,
         activity: document.querySelector('#activity')?.value,
         detail: document.querySelector('#detail')?.value,
         start: document.querySelector('#start-time')?.value,
@@ -559,7 +565,13 @@ async function run() {
         stored,
       };
     })()`);
-    check(afterRecord.toast === '已记录', '保存记录后显示“已记录”轻提示');
+    check(
+      afterRecord.toast === '已记录' &&
+        afterRecord.toastCentered &&
+        afterRecord.toastOpacity >= 0.65 &&
+        afterRecord.toastOpacity < 0.85,
+      '保存记录后提示位于视口正中且整体半透明',
+    );
     check(
       afterRecord.activity === '' &&
         afterRecord.detail === '' &&
