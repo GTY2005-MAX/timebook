@@ -847,6 +847,77 @@ async function run() {
       }
     }
 
+    async function swipe(deltaX, deltaY = 0, targetSelector = '.page') {
+      await evaluate(`(() => {
+        const surface = document.querySelector(${JSON.stringify(targetSelector)});
+        const startX = 320;
+        const startY = 300;
+        const init = (x, y, buttons) => ({
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          pointerId: 17,
+          pointerType: 'touch',
+          isPrimary: true,
+          clientX: x,
+          clientY: y,
+          button: 0,
+          buttons,
+        });
+        surface.dispatchEvent(new PointerEvent('pointerdown', init(startX, startY, 1)));
+        surface.dispatchEvent(new PointerEvent(
+          'pointerup',
+          init(startX + ${deltaX}, startY + ${deltaY}, 0),
+        ));
+      })()`);
+      await delay(100);
+    }
+
+    await swipe(-120);
+    check(
+      (await evaluate('location.hash')) === '#/records',
+      '记录页继续向左滑不会越出最后一个页面',
+    );
+    await swipe(120);
+    await waitFor(
+      "document.querySelector('h1')?.textContent === '常做事项'",
+      '右滑未返回常做事项页',
+    );
+    await swipe(120);
+    await waitFor(
+      "document.querySelector('h1')?.textContent === '时间记录'",
+      '再次右滑未返回计时页',
+    );
+    check(true, '向右滑依次切换到上一页');
+
+    await swipe(120);
+    check(
+      (await evaluate('location.hash')) === '#/',
+      '计时页继续向右滑不会越出第一个页面',
+    );
+    await swipe(-15, -120);
+    check(
+      (await evaluate('location.hash')) === '#/',
+      '主要方向为上下滚动时不会误触页面切换',
+    );
+    await swipe(-120, 0, '#activity');
+    check(
+      (await evaluate('location.hash')) === '#/',
+      '从输入框开始的横向滑动不会误触页面切换',
+    );
+
+    await swipe(-120);
+    await waitFor(
+      "document.querySelector('h1')?.textContent === '常做事项'",
+      '左滑未进入常做事项页',
+    );
+    await swipe(-120);
+    await waitFor(
+      "document.querySelector('h1')?.textContent === '全部记录'",
+      '再次左滑未进入记录页',
+    );
+    check(true, '向左滑依次切换到下一页');
+
     await page.send('Emulation.setDeviceMetricsOverride', {
       width: 320,
       height: 700,

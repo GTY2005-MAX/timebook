@@ -175,6 +175,8 @@ p {
   width: min(100%, 792px);
   padding: var(--space-8) var(--space-4) 56px;
   margin: 0 auto;
+  overscroll-behavior-x: none;
+  touch-action: pan-y;
 }
 
 .site-footer {
