@@ -531,6 +531,23 @@ async function run() {
           JSON.stringify(['写周报', '阅读资料']),
       '新增常做事项后显示为可点击的快捷按钮',
     );
+    const timerOrder = await evaluate(`(() => {
+      const selectors = [
+        '.time-grid',
+        '#activity',
+        '.habit-picks',
+        '#detail',
+        '.duration-panel',
+        '.form-actions',
+      ];
+      const boxes = selectors.map((selector) => document.querySelector(selector)?.getBoundingClientRect());
+      return boxes.every(Boolean) &&
+        boxes.every((box, index) => index === 0 || boxes[index - 1].bottom <= box.top + 1);
+    })()`);
+    check(
+      timerOrder,
+      '计时表单按要求排列为时间、事项、常做事项、具体做法、花费时间、记录',
+    );
 
     const quickPick = await evaluate(`(() => {
       window.__hapticCalls = [];

@@ -148,46 +148,28 @@ export default function TimerPage() {
           </div>
         </div>
 
-        <div
-          className={`duration-panel${isEarlier ? ' duration-panel--error' : ''}`}
-          aria-live="polite"
-          aria-label="总时长"
-        >
-          {isEarlier ? (
-            <strong id="time-error" className="error-text">
-              结束时间不能早于开始时间
-            </strong>
-          ) : missingTime ? (
-            <strong className="duration-panel__hint">
-              请选择完整的开始和结束时间
-            </strong>
-          ) : (
-            <strong className="duration-panel__value">
-              {formatDuration(durationMinutes)}
-            </strong>
-          )}
-        </div>
-
-        <div className="field">
-          <label className="sr-only" htmlFor="activity">
-            做了什么事情
-          </label>
-          <textarea
-            id="activity"
-            className="activity-input"
-            ref={activityRef}
-            value={activity}
-            rows={1}
-            maxLength={80}
-            autoComplete="off"
-            placeholder={
-              habits.length === 0 ? '输入做了什么事情' : '选择或输入事项'
-            }
-            onChange={(event) => {
-              setActivity(event.target.value);
-              setFormError('');
-            }}
-          />
+        <div className="activity-group">
+          <div className="field">
+            <label className="sr-only" htmlFor="activity">
+              做了什么事情
+            </label>
+            <textarea
+              id="activity"
+              className="activity-input"
+              ref={activityRef}
+              value={activity}
+              rows={1}
+              maxLength={80}
+              autoComplete="off"
+              placeholder={
+                habits.length === 0 ? '输入做了什么事情' : '选择或输入事项'
+              }
+              onChange={(event) => {
+                setActivity(event.target.value);
+                setFormError('');
+              }}
+            />
+          </div>
           {habits.length > 0 && (
             <div
               className="habit-picks"
@@ -219,6 +201,26 @@ export default function TimerPage() {
             placeholder="例如：先列出提纲，再完成第一版内容……"
             onChange={(event) => setDetail(event.target.value)}
           />
+        </div>
+
+        <div
+          className={`duration-panel${isEarlier ? ' duration-panel--error' : ''}`}
+          aria-live="polite"
+          aria-label="总时长"
+        >
+          {isEarlier ? (
+            <strong id="time-error" className="error-text">
+              结束时间不能早于开始时间
+            </strong>
+          ) : missingTime ? (
+            <strong className="duration-panel__hint">
+              请选择完整的开始和结束时间
+            </strong>
+          ) : (
+            <strong className="duration-panel__value">
+              {formatDuration(durationMinutes)}
+            </strong>
+          )}
         </div>
 
         {formError && (
