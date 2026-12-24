@@ -1,5 +1,25 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#a65a3a"/>
-  <circle cx="32" cy="34" r="18" fill="none" stroke="#fbf8f3" stroke-width="4"/>
-  <path d="M32 24v11l7 4M25 11h14" fill="none" stroke="#fbf8f3" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" fill="#fbf8f3"/>
+  <defs>
+    <clipPath id="notebook">
+      <rect x="210" y="200" width="520" height="640" rx="88"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#notebook)">
+    <rect x="210" y="200" width="520" height="640" fill="#a65a3a"/>
+    <rect x="210" y="200" width="112" height="640" fill="#8a4830"/>
+    <circle cx="266" cy="332" r="18" fill="#f5e9e1"/>
+    <circle cx="266" cy="462" r="18" fill="#f5e9e1"/>
+    <circle cx="266" cy="592" r="18" fill="#f5e9e1"/>
+    <circle cx="266" cy="722" r="18" fill="#f5e9e1"/>
+  </g>
+  <circle cx="390" cy="562" r="16" fill="#f5e9e1"/>
+  <path d="M438 562h232" fill="none" stroke="#fbf8f3" stroke-width="28" stroke-linecap="round"/>
+  <circle cx="390" cy="662" r="16" fill="#f5e9e1"/>
+  <path d="M438 662h190" fill="none" stroke="#fbf8f3" stroke-width="28" stroke-linecap="round"/>
+  <circle cx="390" cy="762" r="16" fill="#f5e9e1"/>
+  <path d="M438 762h148" fill="none" stroke="#fbf8f3" stroke-width="28" stroke-linecap="round"/>
+  <circle cx="700" cy="300" r="180" fill="#f5e9e1" stroke="#fbf8f3" stroke-width="34"/>
+  <path d="M700 300V208M700 300l72 42" fill="none" stroke="#8a4830" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="700" cy="300" r="21" fill="#8a4830"/>
 </svg>

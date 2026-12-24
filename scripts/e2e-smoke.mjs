@@ -350,6 +350,73 @@ async function run() {
         }),
       '全局配色与暖色手账主题完全一致',
     );
+    const iconMetadata = await evaluate(`(async () => {
+      const href = (selector) => document.querySelector(selector)?.getAttribute('href') ?? '';
+      const manifestHref = href('link[rel="manifest"]');
+      const manifest = await fetch(manifestHref).then((response) => response.json());
+      const appleHref = href('link[rel="apple-touch-icon"]');
+      const fallbackHref = href('link[rel="icon"][type="image/png"]');
+      const svgHref = href('link[rel="icon"][type="image/svg+xml"]');
+      const urls = [
+        appleHref,
+        fallbackHref,
+        svgHref,
+        manifest.icons[0].src,
+        manifest.icons[1].src,
+      ];
+      const responses = await Promise.all(urls.map((url) => fetch(url)));
+      const pngInfo = async (url) => {
+        const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
+        const view = new DataView(bytes.buffer);
+        return {
+          width: view.getUint32(16),
+          height: view.getUint32(20),
+          colorType: bytes[25],
+        };
+      };
+      return {
+        appleHref,
+        appleSizes: document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute('sizes'),
+        fallbackHref,
+        fallbackSizes: document.querySelector('link[rel="icon"][type="image/png"]')?.getAttribute('sizes'),
+        svgHref,
+        applicationName: document.querySelector('meta[name="application-name"]')?.getAttribute('content'),
+        appleTitle: document.querySelector('meta[name="apple-mobile-web-app-title"]')?.getAttribute('content'),
+        manifest,
+        responseStatuses: responses.map((response) => response.status),
+        pngs: {
+          apple: await pngInfo(appleHref),
+          favicon: await pngInfo(fallbackHref),
+          icon192: await pngInfo(manifest.icons[0].src),
+          icon512: await pngInfo(manifest.icons[1].src),
+        },
+      };
+    })()`);
+    check(
+      iconMetadata.appleHref === './apple-touch-icon.png?v=2' &&
+        iconMetadata.appleSizes === '180x180' &&
+        iconMetadata.fallbackHref === './favicon-32.png?v=2' &&
+        iconMetadata.fallbackSizes === '32x32' &&
+        iconMetadata.svgHref === './favicon.svg?v=2' &&
+        iconMetadata.applicationName === '计时本' &&
+        iconMetadata.appleTitle === '计时本' &&
+        iconMetadata.manifest.name === '计时本' &&
+        iconMetadata.manifest.short_name === '计时本' &&
+        iconMetadata.manifest.start_url === './#/' &&
+        iconMetadata.manifest.theme_color === '#FBF8F3' &&
+        iconMetadata.manifest.background_color === '#FBF8F3' &&
+        iconMetadata.responseStatuses.every((status) => status === 200) &&
+        iconMetadata.pngs.apple.width === 180 &&
+        iconMetadata.pngs.apple.height === 180 &&
+        iconMetadata.pngs.favicon.width === 32 &&
+        iconMetadata.pngs.favicon.height === 32 &&
+        iconMetadata.pngs.icon192.width === 192 &&
+        iconMetadata.pngs.icon192.height === 192 &&
+        iconMetadata.pngs.icon512.width === 512 &&
+        iconMetadata.pngs.icon512.height === 512 &&
+        Object.values(iconMetadata.pngs).every((png) => png.colorType === 2),
+      'iPhone 书签图标、PNG 尺寸、无透明通道与 Web App Manifest 完整有效',
+    );
     check(
       initial.activityLabelHidden &&
         initial.detailLabelHidden &&
