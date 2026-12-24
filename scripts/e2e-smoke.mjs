@@ -146,6 +146,7 @@ async function run() {
       '--port',
       String(appPort),
       '--strictPort',
+      '--bypass-lock',
     ],
     { cwd: root, stdio: 'ignore', windowsHide: true },
   );
@@ -643,11 +644,17 @@ async function run() {
         viewport: window.innerWidth,
         pageWidth: document.documentElement.scrollWidth,
         headingVisible: Boolean(document.querySelector('h1')?.offsetHeight),
+        dateInputsContained: [...document.querySelectorAll('input[type="datetime-local"]')].every((input) => {
+          const inputBounds = input.getBoundingClientRect();
+          const fieldBounds = input.closest('.field').getBoundingClientRect();
+          return inputBounds.left >= fieldBounds.left - 1 && inputBounds.right <= fieldBounds.right + 1;
+        }),
       })`);
       check(
         mobileLayout.headingVisible &&
-          mobileLayout.pageWidth <= mobileLayout.viewport,
-        `390px 移动端布局无横向溢出（${route.hash}）`,
+          mobileLayout.pageWidth <= mobileLayout.viewport &&
+          mobileLayout.dateInputsContained,
+        `390px 移动端布局无横向溢出且日期输入框不越界（${route.hash}）`,
       );
 
       if (process.env.E2E_SCREENSHOT_DIR) {

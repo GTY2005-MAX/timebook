@@ -214,7 +214,9 @@ h1 {
 
 .form-stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 22px;
+  min-width: 0;
   padding: var(--space-6);
 }
 
@@ -222,6 +224,8 @@ h1 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
+  width: 100%;
+  min-width: 0;
 }
 
 .field {
@@ -258,6 +262,14 @@ input,
 select {
   min-height: 46px;
   padding: 0 13px;
+}
+
+input[type="datetime-local"] {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 textarea {
@@ -743,7 +755,7 @@ select:disabled {
   }
 
   .time-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
   }
 
@@ -828,6 +840,19 @@ select:disabled {
 
   .record-card {
     padding: 18px;
+  }
+}
+
+/* iOS Safari gives date inputs an intrinsic width and centered value. */
+@supports (-webkit-touch-callout: none) {
+  input[type="datetime-local"] {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+
+  input[type="datetime-local"]::-webkit-date-and-time-value {
+    min-width: 0;
+    text-align: left;
   }
 }
 
