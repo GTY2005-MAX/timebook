@@ -81,13 +81,9 @@ export default function TimerPage() {
 
   return (
     <section aria-labelledby="timer-title">
-      <div className="page-heading">
-        <p className="eyebrow">快速记录</p>
-        <h1 id="timer-title">这件事，花了多久？</h1>
-        <p className="page-intro">
-          选好起止时间，记下做了什么。所有内容只留在你的浏览器里。
-        </p>
-      </div>
+      <h1 id="timer-title" className="sr-only">
+        时间记录
+      </h1>
 
       <form className="card form-stack" onSubmit={handleSubmit} noValidate>
         <div className="time-grid">

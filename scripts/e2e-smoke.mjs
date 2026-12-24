@@ -277,6 +277,7 @@ async function run() {
       const end = document.querySelector('#end-time');
       return {
         heading: document.querySelector('h1')?.textContent,
+        headingHidden: document.querySelector('h1')?.classList.contains('sr-only'),
         hash: location.hash,
         startType: start?.type,
         endType: end?.type,
@@ -285,7 +286,10 @@ async function run() {
         nav: [...document.querySelectorAll('.site-nav__link')].map((node) => node.textContent?.trim()),
       };
     })()`);
-    check(initial.heading === '这件事，花了多久？', '默认首页直接显示计时表单');
+    check(
+      initial.heading === '时间记录' && initial.headingHidden,
+      '计时页删除可见标题并直接显示表单',
+    );
     check(
       initial.hash === '#/' || initial.hash === '',
       '默认路由进入计时页',
@@ -410,7 +414,7 @@ async function run() {
 
     await evaluate("location.hash = '#/'");
     await waitFor(
-      "document.querySelector('h1')?.textContent === '这件事，花了多久？'",
+      "document.querySelector('h1')?.textContent === '时间记录'",
       '未返回计时页',
     );
     const timerWithHabits = await evaluate(`(() => {
