@@ -905,6 +905,9 @@ async function run() {
           dragging: track?.classList.contains('is-dragging') ?? false,
           transform: track?.style.transform ?? '',
           hash: location.hash,
+          viewport: window.innerWidth,
+          panelLefts: [...document.querySelectorAll('.page-panel')]
+            .map((panel) => panel.getBoundingClientRect().left),
         };
         surface.dispatchEvent(new PointerEvent(
           'pointerup',
@@ -916,81 +919,121 @@ async function run() {
       return observed;
     }
 
-    const boundaryRight = await swipe(120);
-    check(
-      (await evaluate('location.hash')) === '#/records' &&
-        boundaryRight.dragging,
-      '记录页继续向右滑有阻尼并回弹，不会越界',
-    );
-    const recordToHabits = await swipe(-120);
+    const recordToHabits = await swipe(120);
     await waitFor(
       "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '常做事项'",
-      '记录页左滑未进入常做事项页',
+      '记录页手指从左往右滑未返回常做事项页',
     );
     check(
       recordToHabits.dragging &&
-        recordToHabits.transform.includes('- 120px') &&
+        Math.abs(recordToHabits.panelLefts[2] - 120) <= 2 &&
+        Math.abs(recordToHabits.panelLefts[1] + recordToHabits.viewport - 120) <= 2 &&
         recordToHabits.hash === '#/records',
-      '手指拖动时页面实时跟手移动，松手前不提前切换路由',
+      '记录页手指从左往右滑时，当前页跟手右移且常做事项从左侧进入',
     );
     check(
       (await evaluate('location.hash')) === '#/habits',
-      '向左滑从记录页返回常做事项页',
+      '松手后从记录页返回到常做事项页',
     );
 
-    await swipe(-120);
+    const habitsToTimer = await swipe(120);
     await waitFor(
       "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '时间记录'",
-      '常做事项页左滑未返回计时页',
+      '常做事项页手指从左往右滑未返回计时页',
+    );
+    check(
+      habitsToTimer.dragging &&
+        Math.abs(habitsToTimer.panelLefts[1] - 120) <= 2 &&
+        Math.abs(habitsToTimer.panelLefts[0] + habitsToTimer.viewport - 120) <= 2 &&
+        habitsToTimer.hash === '#/habits',
+      '常做事项页手指从左往右滑时，计时页从左侧跟手进入',
     );
     check(
       (await evaluate('location.hash')) === '#/',
-      '向左滑从常做事项页返回计时页',
+      '松手后从常做事项页返回到计时页',
     );
 
-    const boundaryLeft = await swipe(-120);
+    const timerLeftToRightBoundary = await swipe(120);
     check(
       (await evaluate('location.hash')) === '#/' &&
-        boundaryLeft.dragging,
-      '计时页继续向左滑有阻尼并回弹，不会越界',
-    );
-    const verticalGesture = await swipe(15, -120);
-    check(
-      (await evaluate('location.hash')) === '#/' &&
-        !verticalGesture.dragging,
-      '主要方向为上下滚动时不会误触页面切换',
-    );
-    const inputGesture = await swipe(120, 0, '#activity');
-    check(
-      (await evaluate('location.hash')) === '#/' &&
-        !inputGesture.dragging,
-      '从输入框开始的横向滑动不会误触页面切换',
+        timerLeftToRightBoundary.dragging,
+      '计时页继续从左往右滑有阻尼并回弹，不会越界',
     );
 
-    const timerToHabits = await swipe(120);
+    const shortTimerToHabits = await swipe(-50);
     await waitFor(
       "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '常做事项'",
-      '计时页右滑未进入常做事项页',
+      '计时页短距离快速从右往左滑未进入常做事项页',
     );
     check(
-      timerToHabits.dragging &&
-        timerToHabits.transform.includes('+ 120px') &&
-        timerToHabits.hash === '#/',
-      '计时页右滑时下一页从左侧实时跟手进入',
+      shortTimerToHabits.dragging &&
+        Math.abs(shortTimerToHabits.panelLefts[0] + 50) <= 2 &&
+        Math.abs(shortTimerToHabits.panelLefts[1] - (shortTimerToHabits.viewport - 50)) <= 2 &&
+        shortTimerToHabits.hash === '#/',
+      '计时页手指从右往左滑时，当前页跟手左移且常做事项从右侧进入',
     );
     check(
       (await evaluate('location.hash')) === '#/habits',
-      '向右滑从计时页进入常做事项页',
+      '短距离快速滑动也能可靠进入常做事项页',
+    );
+
+    const habitsToRecords = await swipe(-120);
+    await waitFor(
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '全部记录'",
+      '常做事项页手指从右往左滑未进入记录页',
+    );
+    check(
+      habitsToRecords.dragging &&
+        Math.abs(habitsToRecords.panelLefts[1] + 120) <= 2 &&
+        Math.abs(habitsToRecords.panelLefts[2] - (habitsToRecords.viewport - 120)) <= 2 &&
+        habitsToRecords.hash === '#/habits',
+      '常做事项页手指从右往左滑时，记录页从右侧跟手进入',
+    );
+    check(
+      (await evaluate('location.hash')) === '#/records',
+      '松手后从常做事项页进入记录页',
+    );
+
+    const recordsBoundary = await swipe(-120);
+    check(
+      (await evaluate('location.hash')) === '#/records' &&
+        recordsBoundary.dragging,
+      '记录页继续从右往左滑有阻尼并回弹，不会越界',
+    );
+
+    const shortRecordToHabits = await swipe(50);
+    await waitFor(
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '常做事项'",
+      '记录页短距离快速从左往右滑未返回常做事项页',
+    );
+    check(
+      shortRecordToHabits.dragging &&
+        (await evaluate('location.hash')) === '#/habits',
+      '短距离快速返回同样能够可靠触发',
+    );
+
+    const verticalGesture = await swipe(-15, -120);
+    check(
+      (await evaluate('location.hash')) === '#/habits' &&
+        !verticalGesture.dragging,
+      '主要方向为上下滚动时不会误触页面切换',
     );
 
     await swipe(120);
     await waitFor(
-      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '全部记录'",
-      '常做事项页右滑未进入记录页',
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '时间记录'",
+      '常做事项页从左往右滑未返回计时页',
+    );
+    const textareaToHabits = await swipe(-90, 0, '#detail');
+    await waitFor(
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '常做事项'",
+      '从文本框开始的右向左滑动未进入常做事项页',
     );
     check(
-      (await evaluate('location.hash')) === '#/records',
-      '向右滑从常做事项页进入记录页',
+      textareaToHabits.dragging &&
+        textareaToHabits.hash === '#/' &&
+        (await evaluate('location.hash')) === '#/habits',
+      '从文本框开始的横向滑动也能跟手切换，不会出现无响应',
     );
 
     await page.send('Emulation.setDeviceMetricsOverride', {

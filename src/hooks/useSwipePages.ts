@@ -4,9 +4,8 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 export const SWIPE_ROUTES = ['/', '/habits', '/records'] as const;
 
-const INTERACTIVE_SELECTOR =
-  'input, textarea, select, button, a, label, [role="button"], [data-swipe-ignore]';
-const AXIS_LOCK_DISTANCE = 8;
+const IGNORE_SELECTOR = '[data-swipe-ignore]';
+const AXIS_LOCK_DISTANCE = 6;
 
 interface SwipeGesture {
   pointerId: number;
@@ -42,7 +41,7 @@ export function useSwipePages() {
     const trackElement = track;
 
     function baseTransform(): string {
-      return `translate3d(${activeIndex * 100}%, 0, 0)`;
+      return `translate3d(-${activeIndex * 100}%, 0, 0)`;
     }
 
     function resetPosition() {
@@ -60,7 +59,7 @@ export function useSwipePages() {
       if (event.pointerType !== 'touch' || !event.isPrimary) return;
 
       const target = event.target;
-      if (target instanceof Element && target.closest(INTERACTIVE_SELECTOR)) {
+      if (target instanceof Element && target.closest(IGNORE_SELECTOR)) {
         return;
       }
 
@@ -104,7 +103,7 @@ export function useSwipePages() {
       const width = pageElement.clientWidth || window.innerWidth;
       let offset = deltaX;
       const hasTarget =
-        deltaX > 0
+        deltaX < 0
           ? activeIndex < SWIPE_ROUTES.length - 1
           : activeIndex > 0;
 
@@ -116,7 +115,7 @@ export function useSwipePages() {
       gesture.offset = offset;
       const offsetExpression =
         offset >= 0 ? `+ ${offset}px` : `- ${Math.abs(offset)}px`;
-      trackElement.style.transform = `translate3d(calc(${activeIndex * 100}% ${offsetExpression}), 0, 0)`;
+      trackElement.style.transform = `translate3d(calc(-${activeIndex * 100}% ${offsetExpression}), 0, 0)`;
     }
 
     function handlePointerUp(event: PointerEvent) {
@@ -133,14 +132,27 @@ export function useSwipePages() {
       const distance = Math.abs(gesture.offset);
       const elapsed = Math.max(1, performance.now() - gesture.startedAt);
       const velocity = distance / elapsed;
-      const threshold = Math.min(96, Math.max(52, width * 0.2));
-      const nextIndex = activeIndex + (gesture.offset > 0 ? 1 : -1);
+      const threshold = Math.min(72, Math.max(40, width * 0.15));
+      const nextIndex = activeIndex + (gesture.offset < 0 ? 1 : -1);
       const hasTarget = nextIndex >= 0 && nextIndex < SWIPE_ROUTES.length;
       const shouldSwitch =
         hasTarget &&
         gesture.offset !== 0 &&
-        (distance >= threshold || (distance >= 28 && velocity >= 0.35));
+        (distance >= threshold || (distance >= 18 && velocity >= 0.25));
 
+      const suppressClick = (clickEvent: MouseEvent) => {
+        clickEvent.preventDefault();
+        clickEvent.stopPropagation();
+      };
+      pageElement.addEventListener('click', suppressClick, {
+        capture: true,
+        once: true,
+      });
+      window.setTimeout(() => {
+        pageElement.removeEventListener('click', suppressClick, {
+          capture: true,
+        });
+      }, 80);
       trackElement.classList.remove('is-dragging');
       if (shouldSwitch) {
         navigate(SWIPE_ROUTES[nextIndex]);
@@ -169,7 +181,7 @@ export function useSwipePages() {
   }, [activeIndex, navigate, routeIndex]);
 
   const trackStyle: CSSProperties = {
-    transform: `translate3d(${activeIndex * 100}%, 0, 0)`,
+    transform: `translate3d(-${activeIndex * 100}%, 0, 0)`,
   };
 
   return { activeIndex, pageRef, trackRef, trackStyle };
