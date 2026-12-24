@@ -2,6 +2,13 @@
 
 计时本是一个纯前端的轻量时间记录网站：选择开始与结束时间，写下做了什么，再回到记录页查看或导出。无需注册或登录，所有数据只保存在当前浏览器的 `localStorage` 中，不会发送到服务器。
 
+## 线上地址
+
+- 网站：<https://timebook-eop.pages.dev>
+- 源码：<https://github.com/GTY2005-MAX/timebook>
+- 托管：Cloudflare Pages
+- 自动部署：推送到 `main` 分支后，Cloudflare Pages 会执行 `npm run build` 并发布 `dist/`
+
 ## 功能
 
 - 实时计算起止时间之间的总时长，并拦截早于开始时间的结束时间
@@ -45,7 +52,7 @@ npm run build
 # 本地预览生产构建
 npm run preview
 
-# 可选：先用真实无头 Chrome/Edge 跑 30 项端到端检查（需先 build）
+# 可选：先用真实无头 Chrome/Edge 跑完整端到端检查（需先 build）
 npm run test:e2e
 ```
 
@@ -53,9 +60,20 @@ npm run test:e2e
 
 ## 静态部署
 
-仓库已经包含 Vercel、Netlify、Cloudflare Pages 和 GitHub Pages 所需配置。构建产物全部位于 `dist/`，不需要任何服务端运行时。
+当前线上版本使用 Cloudflare Pages。仓库同时保留 Vercel、Netlify 和 GitHub Pages 的可选配置；构建产物全部位于 `dist/`，不需要任何服务端运行时。
 
-### Vercel（推荐，约 3 分钟）
+### Cloudflare Pages（当前生产部署）
+
+1. GitHub 仓库：<https://github.com/GTY2005-MAX/timebook>
+2. 生产分支：`main`
+3. 构建命令：`npm run build`
+4. 构建输出目录：`dist`
+5. 根目录：`/`
+6. 框架预设：React (Vite)
+
+推送到 `main` 后会自动触发生产部署，当前地址为 <https://timebook-eop.pages.dev>。`public/_redirects` 会随构建复制到 `dist/`，用于静态路由回退。
+
+### Vercel（可选，约 3 分钟）
 
 1. 把本项目推送到 GitHub、GitLab 或 Bitbucket。
 2. 登录 [Vercel](https://vercel.com/new)，选择 **Add New → Project** 并导入仓库。
@@ -75,20 +93,11 @@ npm run test:e2e
 
 **不上传 Git 的快捷方式：** 在本机运行 `npm run build`，打开 [Netlify Drop](https://app.netlify.com/drop)，把生成的整个 `dist/` 文件夹拖入页面即可。
 
-### Cloudflare Pages（约 4 分钟）
-
-1. 把项目推送到 GitHub 或 GitLab。
-2. 登录 Cloudflare 控制台，进入 **Workers & Pages**，选择 **Create → Pages → Connect to Git**。
-3. 框架预设选择 Vite；Build command 填 `npm run build`，Build output directory 填 `dist`。
-4. 保存并部署，完成后会获得 `https://….pages.dev` 公网地址。
-
-`public/_redirects` 会随构建复制到 `dist/`，用于静态路由回退。
-
-### GitHub Pages（约 4 分钟）
+### GitHub Pages（可选，手动触发）
 
 1. 把项目推送到 GitHub 仓库的 `main` 分支。
 2. 打开仓库 **Settings → Pages**，把 **Build and deployment → Source** 设为 **GitHub Actions**。
-3. `.github/workflows/deploy-pages.yml` 会自动运行构建并部署；也可以在 **Actions** 页面手动运行 `Deploy to GitHub Pages`。
+3. 在 **Actions** 页面手动运行 `Deploy to GitHub Pages`；为避免与 Cloudflare Pages 重复部署，该工作流不会在推送时自动触发。
 4. 部署结束后，在 Pages 设置或 Actions 日志中查看 `https://<用户名>.github.io/<仓库名>/` 地址。
 
 Vite 使用相对资源路径，并且路由位于 `#` 后，因此仓库部署在子路径下也能正常访问。
