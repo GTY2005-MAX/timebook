@@ -19,7 +19,8 @@
 - 每日总结按日期生成手风琴按钮，展开后以两列表格查看当天时间线与具体做法
 - 页面固定在视口内，常做事项、记录与每日总结分别在独立的大框中上下滚动
 - 支持横向跟手滑动切换页面，并保护输入区点击和纵向滚动
-- 导出全部记录为 Markdown、Text 或可离线打开的独立 HTML 文件
+- 导出全部记录为 Markdown、Text、独立 HTML 或可再次导入的 JSON 备份
+- 导入 JSON 备份及旧版 Markdown、Text、HTML 文件，自动合并去重并同步到每日总结
 - 移动端优先的响应式界面，桌面端内容居中，最大阅读宽度约 760px
 - 自定义暖色“记事本＋时钟”书签图标与 Web App Manifest
 - 使用 `HashRouter`，静态托管刷新页面不会出现 404
@@ -104,15 +105,18 @@ npm run test:e2e
 
 Vite 使用相对资源路径，并且路由位于 `#` 后，因此仓库部署在子路径下也能正常访问。
 
-## 导出文件与手机保存
+## 备份、导入与手机保存
 
-记录页的 **Markdown / Text / HTML** 按钮会把全部记录按当前展示顺序导出，文件名示例：
+记录页的 **Markdown / Text / HTML / JSON 备份** 按钮会把全部记录按当前展示顺序导出，文件名示例：
 
 ```text
 timebook-records-2026-03-14.md
 timebook-records-2026-03-14.txt
 timebook-records-2026-03-14.html
+timebook-backup-2026-03-14.json
 ```
+
+“导入记录”可读取新版 JSON 备份，也可读取本应用之前导出的 Markdown、Text 和 HTML 文件。导入不会清空当前记录：同一条记录会自动跳过，新记录会追加到记录页和每日总结。
 
 下载通过浏览器原生的 `Blob`、`URL.createObjectURL` 与 `<a download>` 完成：
 
@@ -128,7 +132,7 @@ timebook-records-2026-03-14.html
 - 首次打开时同步从 `localStorage` 读取；内容不是有效 JSON 或不是数组时回退为空数组。
 - 删除常做事项只删除选项，不会改动历史记录中已经保存的事项名称。
 - 清除浏览器站点数据、使用无痕窗口或更换浏览器后，记录不会跨环境同步。
-- 如浏览器禁用或写满 `localStorage`，页面仍可操作，但新数据无法持久保存；请在允许站点存储的普通窗口中使用。
+- 如浏览器禁用或写满 `localStorage`，页面仍可操作，但新数据无法持久保存；导入功能会直接提示失败且不会修改当前列表，请改用允许站点存储的普通窗口。
 
 ## 项目结构
 
@@ -136,7 +140,8 @@ timebook-records-2026-03-14.html
 src/
   context.tsx        # 全局记录与事项状态
   lib/
-    export.ts        # Markdown、Text、HTML 生成与下载
+    export.ts        # Markdown、Text、HTML、JSON 备份生成与下载
+    import.ts        # 四格式解析、内容指纹与合并去重
     storage.ts       # localStorage 读取、校验与写入
     time.ts          # 原生 Date 时间计算与格式化
   pages/

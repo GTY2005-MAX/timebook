@@ -1,9 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ChangeEvent } from 'react';
 import { Link } from 'react-router-dom';
 import Toast from '../components/Toast';
 import { useTimebook } from '../context';
 import { downloadExport } from '../lib/export';
 import type { ExportFormat } from '../lib/export';
+import {
+  mergeImportedRecords,
+  parseRecordsFile,
+} from '../lib/import';
+import { writeRecords } from '../lib/storage';
 import {
   formatDuration,
   formatRecordDate,
@@ -16,9 +22,35 @@ function recordTimestamp(record: TimeRecord): number {
   return parseDateTimeLocal(record.startTime)?.getTime() ?? 0;
 }
 
+function importSummary(
+  importedCount: number,
+  duplicateCount: number,
+  invalidCount: number,
+): string {
+  const skipped: string[] = [];
+  if (duplicateCount > 0) skipped.push(`${duplicateCount} 条重复`);
+  if (invalidCount > 0) skipped.push(`${invalidCount} 条无效`);
+  const skippedText = skipped.length
+    ? `，跳过 ${skipped.join('、')}记录`
+    : '';
+
+  if (importedCount > 0) {
+    return `已导入 ${importedCount} 条记录${skippedText}`;
+  }
+
+  if (skipped.length > 0) {
+    return `未导入新记录${skippedText}`;
+  }
+
+  return '文件中没有可导入的记录';
+}
+
 export default function RecordsPage() {
   const { records, setRecords } = useTimebook();
-  const [exportNotice, setExportNotice] = useState('');
+  const [notice, setNotice] = useState('');
+  const [isImporting, setIsImporting] = useState(false);
+  const noticeTimerRef = useRef<number | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const sortedRecords = useMemo(
     () =>
@@ -28,6 +60,25 @@ export default function RecordsPage() {
       ),
     [records],
   );
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
+
+  function showNotice(message: string, duration = 2_600) {
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    setNotice(message);
+    noticeTimerRef.current = window.setTimeout(() => {
+      setNotice('');
+      noticeTimerRef.current = null;
+    }, duration);
+  }
 
   function deleteRecord(record: TimeRecord) {
     const date = formatRecordDate(record.startTime);
@@ -44,10 +95,50 @@ export default function RecordsPage() {
   function handleExport(format: ExportFormat, label: string) {
     try {
       downloadExport(format, sortedRecords);
-      setExportNotice(`已生成${label}文件`);
-      window.setTimeout(() => setExportNotice(''), 2_400);
+      showNotice(`已生成 ${label} 文件`);
     } catch {
-      setExportNotice('导出失败，请检查浏览器下载权限');
+      showNotice('导出失败，请检查浏览器下载权限', 3_200);
+    }
+  }
+
+  async function handleImportFile(
+    event: ChangeEvent<HTMLInputElement>,
+  ) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+
+    setIsImporting(true);
+    try {
+      const parsed = parseRecordsFile(await file.text());
+      const merged = mergeImportedRecords(records, parsed.records);
+
+      if (merged.importedCount > 0 && !writeRecords(merged.records)) {
+        showNotice(
+          '导入失败，浏览器存储空间不可用或已满',
+          3_400,
+        );
+        return;
+      }
+
+      if (merged.importedCount > 0) {
+        setRecords(merged.records);
+      }
+      showNotice(
+        importSummary(
+          merged.importedCount,
+          merged.duplicateCount,
+          parsed.invalidCount,
+        ),
+        3_400,
+      );
+    } catch (error) {
+      showNotice(
+        error instanceof Error ? error.message : '导入失败，请检查文件内容',
+        3_400,
+      );
+    } finally {
+      setIsImporting(false);
     }
   }
 
@@ -59,31 +150,62 @@ export default function RecordsPage() {
 
       <div className="export-bar card">
         <div>
-          <h2>导出全部记录</h2>
-          <p>文件包含当前列表中的全部内容，可离线保存。</p>
+          <h2>备份与导入</h2>
+          <p>导出全部记录，或导入计时本导出的文件。</p>
         </div>
-        <div className="export-actions" aria-label="导出格式">
+        <div
+          className="export-actions"
+          aria-label="导出与导入记录"
+        >
           <button
             className="button button--secondary button--small"
             type="button"
-            onClick={() => handleExport('md', ' Markdown ')}
+            data-export-format="md"
+            onClick={() => handleExport('md', 'Markdown')}
           >
             Markdown
           </button>
           <button
             className="button button--secondary button--small"
             type="button"
-            onClick={() => handleExport('txt', ' Text ')}
+            data-export-format="txt"
+            onClick={() => handleExport('txt', 'Text')}
           >
             Text
           </button>
           <button
             className="button button--secondary button--small"
             type="button"
-            onClick={() => handleExport('html', ' HTML ')}
+            data-export-format="html"
+            onClick={() => handleExport('html', 'HTML')}
           >
             HTML
           </button>
+          <button
+            className="button button--secondary button--small"
+            type="button"
+            data-export-format="json"
+            onClick={() => handleExport('json', 'JSON 备份')}
+          >
+            JSON 备份
+          </button>
+          <button
+            className="button button--secondary button--small record-import-button"
+            type="button"
+            disabled={isImporting}
+            onClick={() => fileInputRef.current?.click()}
+          >
+            {isImporting ? '导入中…' : '导入记录'}
+          </button>
+          <input
+            ref={fileInputRef}
+            className="record-import-input sr-only"
+            type="file"
+            tabIndex={-1}
+            accept=".json,.md,.markdown,.txt,.html,.htm,application/json,text/markdown,text/plain,text/html"
+            aria-label="选择要导入的记录文件"
+            onChange={handleImportFile}
+          />
         </div>
       </div>
 
@@ -139,7 +261,7 @@ export default function RecordsPage() {
         )}
       </div>
 
-      {exportNotice && <Toast>{exportNotice}</Toast>}
+      {notice && <Toast>{notice}</Toast>}
     </section>
   );
 }

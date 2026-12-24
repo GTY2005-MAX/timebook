@@ -1051,12 +1051,26 @@ async function run() {
       headingHidden: document.querySelector('.page-panel[data-active="true"] h1')?.classList.contains('sr-only'),
       pageHeadingRemoved: !document.querySelector('.page-heading'),
       exportVisible: Boolean(document.querySelector('.export-bar')),
+      actionLabels: [...document.querySelectorAll('.export-actions button')]
+        .map((button) => button.textContent?.trim()),
+      importAccept: document.querySelector('.record-import-input')?.getAttribute('accept'),
     })`);
     check(
       recordsShell.headingHidden &&
         recordsShell.pageHeadingRemoved &&
-        recordsShell.exportVisible,
-      '记录页删除页头文案并直接显示导出与记录区域',
+        recordsShell.exportVisible &&
+        JSON.stringify(recordsShell.actionLabels) ===
+          JSON.stringify([
+            'Markdown',
+            'Text',
+            'HTML',
+            'JSON 备份',
+            '导入记录',
+          ]) &&
+        ['.json', '.md', '.markdown', '.txt', '.html', '.htm'].every(
+          (extension) => recordsShell.importAccept?.includes(extension),
+        ),
+      '记录页提供 Markdown、Text、HTML、JSON 备份和导入入口',
     );
     const recordView = await evaluate(`({
       date: document.querySelector('.record-card__date')?.textContent?.trim(),
@@ -1094,7 +1108,9 @@ async function run() {
         lastDownload = { download: this.download, href: this.href };
       };
       const output = {};
-      const buttons = [...document.querySelectorAll('.export-actions button')];
+      const buttons = [
+        ...document.querySelectorAll('.export-actions button[data-export-format]'),
+      ];
       for (const button of buttons) {
         lastBlob = undefined;
         lastDownload = undefined;
@@ -1131,6 +1147,21 @@ async function run() {
         exports.HTML.content.includes('--accent: #a65a3a'),
       'HTML 导出为含 UTF-8、暖色主题内联 CSS 的完整独立文档',
     );
+    const parsedBackup = JSON.parse(exports['JSON 备份'].content);
+    check(
+      /^timebook-backup-\d{4}-\d{2}-\d{2}\.json$/.test(
+        exports['JSON 备份'].filename,
+      ) &&
+        parsedBackup.schema === 'timebook.records' &&
+        parsedBackup.version === 1 &&
+        !Number.isNaN(Date.parse(parsedBackup.exportedAt)) &&
+        parsedBackup.records.length === 1 &&
+        parsedBackup.records[0].activity === '写周报（临时补充）' &&
+        parsedBackup.records[0].detail ===
+          '<script>alert(1)</script>\n第二行 & "引用"' &&
+        parsedBackup.records[0].durationMinutes === 75,
+      'JSON 备份文件名、版本和完整记录字段有效',
+    );
     const parsedHtml = await evaluate(`(() => {
       const doc = new DOMParser().parseFromString(${JSON.stringify(
         exports.HTML.content,
@@ -1154,6 +1185,315 @@ async function run() {
         parsedHtml.scriptCount === 0 &&
         parsedHtml.brCount === 1,
       'HTML 导出内容正确转义用户输入且不执行注入脚本',
+    );
+
+    const baselineStoredRecords = await evaluate(
+      "JSON.parse(localStorage.getItem('timebook.records.v1') || '[]')",
+    );
+
+    async function setStoredRecords(records) {
+      await evaluate(
+        `localStorage.setItem('timebook.records.v1', ${JSON.stringify(
+          JSON.stringify(records),
+        )})`,
+      );
+      await reload();
+      await waitFor(
+        "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '全部记录'",
+        '重置记录后未返回记录页',
+      );
+    }
+
+    async function importRecordsFile(
+      name,
+      content,
+      mimeType = 'application/octet-stream',
+    ) {
+      await waitFor(
+        "!document.querySelector('.toast')",
+        '上一条操作提示尚未消失',
+        60,
+      );
+      await evaluate(`(() => {
+        const transfer = new DataTransfer();
+        transfer.items.add(
+          new File(
+            [${JSON.stringify(content)}],
+            ${JSON.stringify(name)},
+            { type: ${JSON.stringify(mimeType)} },
+          ),
+        );
+        const input = document.querySelector('.record-import-input');
+        input.files = transfer.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+      await waitFor(
+        "Boolean(document.querySelector('.toast')) && !document.querySelector('.record-import-button')?.disabled",
+        '导入操作未完成',
+        60,
+      );
+      await delay(40);
+      return evaluate(
+        "document.querySelector('.toast')?.textContent?.trim() ?? ''",
+      );
+    }
+
+    const importCases = [
+      {
+        key: 'json',
+        name: 'timebook-backup.json',
+        content: exports['JSON 备份'].content,
+        mimeType: 'application/json',
+      },
+      {
+        key: 'markdown',
+        name: 'timebook-records.md',
+        content: exports.Markdown.content,
+        mimeType: 'text/markdown',
+      },
+      {
+        key: 'text',
+        name: 'timebook-records.txt',
+        content: exports.Text.content,
+        mimeType: 'text/plain',
+      },
+      {
+        key: 'html',
+        name: 'timebook-records.html',
+        content: exports.HTML.content,
+        mimeType: 'text/html',
+      },
+    ];
+
+    for (const importCase of importCases) {
+      await setStoredRecords([]);
+      const importMessage = await importRecordsFile(
+        importCase.name,
+        importCase.content,
+        importCase.mimeType,
+      );
+      const importedState = await evaluate(`({
+        stored: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]'),
+        cards: document.querySelectorAll('.record-card').length,
+        activity: document.querySelector('.record-card__activity')?.textContent?.trim(),
+        detail: document.querySelector('.record-card__detail p')?.textContent,
+      })`);
+      const importedRecord = importedState.stored[0];
+      check(
+        importMessage === '已导入 1 条记录' &&
+          importedState.cards === 1 &&
+          importedState.activity === '写周报（临时补充）' &&
+          importedState.detail ===
+            '<script>alert(1)</script>\n第二行 & "引用"' &&
+          importedRecord?.startTime ===
+            baselineStoredRecords[0]?.startTime &&
+          importedRecord?.endTime ===
+            baselineStoredRecords[0]?.endTime &&
+          importedRecord?.activity === '写周报（临时补充）' &&
+          importedRecord?.detail ===
+            '<script>alert(1)</script>\n第二行 & "引用"' &&
+          importedRecord?.durationMinutes === 75 &&
+          (importCase.key === 'json'
+            ? importedRecord?.id === baselineStoredRecords[0]?.id &&
+              importedRecord?.createdAt ===
+                baselineStoredRecords[0]?.createdAt
+            : String(importedRecord?.id).startsWith('import-') &&
+              importedRecord?.createdAt === importedRecord?.startTime),
+        `${importCase.key} 文件可完整导入日期、时间、事项与多行具体做法`,
+      );
+
+      if (importCase.key === 'json') {
+        await evaluate("location.hash = '#/summary'");
+        await waitFor(
+          "Boolean(document.querySelector('.daily-toggle'))",
+          '导入记录后每日总结未立即更新',
+        );
+        await evaluate("document.querySelector('.daily-toggle').click()");
+        await delay(60);
+        const importedSummary = await evaluate(`({
+          dates: [...document.querySelectorAll('.daily-toggle__date')]
+            .map((node) => node.textContent?.trim()),
+          metas: [...document.querySelectorAll('.daily-toggle__meta')]
+            .map((node) => node.textContent?.trim()),
+          activity: document.querySelector('.daily-table__activity')?.textContent?.trim(),
+          detail: document.querySelector('.daily-table__detail')?.textContent,
+        })`);
+        check(
+          JSON.stringify(importedSummary.dates) ===
+            JSON.stringify([expectedRecordDate]) &&
+            JSON.stringify(importedSummary.metas) ===
+              JSON.stringify(['1 条记录']) &&
+            importedSummary.activity === '写周报（临时补充）' &&
+            importedSummary.detail ===
+              '<script>alert(1)</script>\n第二行 & "引用"',
+          '导入的记录自动进入每日总结并保持日期分组与内容正确',
+        );
+        await evaluate("location.hash = '#/records'");
+        await waitFor(
+          "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '全部记录'",
+          '未返回记录页',
+        );
+      }
+
+      const duplicateMessage = await importRecordsFile(
+        importCase.name,
+        importCase.content,
+        importCase.mimeType,
+      );
+      const duplicateCount = await evaluate(
+        "JSON.parse(localStorage.getItem('timebook.records.v1') || '[]').length",
+      );
+      check(
+        duplicateMessage === '未导入新记录，跳过 1 条重复记录' &&
+          duplicateCount === 1,
+        `${importCase.key} 文件重复导入时自动去重`,
+      );
+    }
+
+    const mergeRecord = {
+      id: baselineStoredRecords[0]?.id,
+      startTime: '2026-12-20T08:00',
+      endTime: '2026-12-20T08:30',
+      activity: '导入的新事项',
+      detail: '来自备份\n第二行',
+      durationMinutes: 30,
+      createdAt: '2026-12-20T08:31:00.000Z',
+    };
+    const mergeBackup = JSON.stringify(
+      {
+        schema: 'timebook.records',
+        version: 1,
+        exportedAt: '2026-12-25T00:00:00.000Z',
+        records: [baselineStoredRecords[0], mergeRecord],
+      },
+      null,
+      2,
+    );
+    await setStoredRecords(baselineStoredRecords);
+    const mergeMessage = await importRecordsFile(
+      'merge.json',
+      mergeBackup,
+      'application/json',
+    );
+    const mergedState = await evaluate(`({
+      stored: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]'),
+      cards: document.querySelectorAll('.record-card').length,
+    })`);
+    check(
+      mergeMessage === '已导入 1 条记录，跳过 1 条重复记录' &&
+        mergedState.cards === 2 &&
+        mergedState.stored.length === 2 &&
+        mergedState.stored[0]?.id === baselineStoredRecords[0]?.id &&
+        String(mergedState.stored[1]?.id).startsWith('import-') &&
+        mergedState.stored[1]?.id !== mergedState.stored[0]?.id &&
+        mergedState.stored[1]?.activity === '导入的新事项',
+      '导入 JSON 备份时保留当前记录，只为 ID 冲突的新记录生成新 ID',
+    );
+
+    await setStoredRecords([]);
+    const partiallyInvalidMarkdown = `${exports.Markdown.content.trimEnd()}
+
+## 2. 日期无效 10:00-11:00
+
+- 事项：无效事项
+- 时长：30分钟
+- 具体做法：
+
+  （未填写）
+`;
+    const partialMessage = await importRecordsFile(
+      'partially-invalid.md',
+      partiallyInvalidMarkdown,
+      'text/markdown',
+    );
+    const partialState = await evaluate(`({
+      count: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]').length,
+      activity: document.querySelector('.record-card__activity')?.textContent?.trim(),
+    })`);
+    check(
+      partialMessage === '已导入 1 条记录，跳过 1 条无效记录' &&
+        partialState.count === 1 &&
+        partialState.activity === '写周报（临时补充）',
+      '旧文字文件中的有效记录可导入，无效记录单独计数',
+    );
+
+    await setStoredRecords(baselineStoredRecords);
+    const invalidJsonMessage = await importRecordsFile(
+      'broken.json',
+      '{"schema":',
+      'application/json',
+    );
+    const invalidJsonState = await evaluate(
+      "JSON.parse(localStorage.getItem('timebook.records.v1') || '[]').length",
+    );
+    check(
+      invalidJsonMessage === 'JSON 备份文件格式无效' &&
+        invalidJsonState === 1,
+      '损坏的 JSON 备份不会修改现有记录',
+    );
+
+    const unsupportedMessage = await importRecordsFile(
+      'unknown.csv',
+      '这不是计时本文件',
+      'text/plain',
+    );
+    const unsupportedState = await evaluate(
+      "JSON.parse(localStorage.getItem('timebook.records.v1') || '[]').length",
+    );
+    check(
+      unsupportedMessage === '不支持此文件格式' &&
+        unsupportedState === 1,
+      '未知文件格式会被拒绝且不修改现有记录',
+    );
+
+    const storageRecord = {
+      ...mergeRecord,
+      id: 'storage-failure-record',
+      startTime: '2026-12-19T08:00',
+      endTime: '2026-12-19T08:30',
+      createdAt: '2026-12-19T08:31:00.000Z',
+    };
+    const storageBackup = JSON.stringify({
+      schema: 'timebook.records',
+      version: 1,
+      exportedAt: '2026-12-25T00:00:00.000Z',
+      records: [storageRecord],
+    });
+    await evaluate(`(() => {
+      window.__timebookOriginalSetItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function setItem(key, value) {
+        if (key === 'timebook.records.v1') {
+          throw new DOMException('blocked', 'QuotaExceededError');
+        }
+        return window.__timebookOriginalSetItem.call(this, key, value);
+      };
+    })()`);
+    const storageFailureMessage = await importRecordsFile(
+      'storage-full.json',
+      storageBackup,
+      'application/json',
+    );
+    const storageFailureState = await evaluate(`(() => {
+      const state = {
+        stored: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]').length,
+        cards: document.querySelectorAll('.record-card').length,
+      };
+      Storage.prototype.setItem = window.__timebookOriginalSetItem;
+      delete window.__timebookOriginalSetItem;
+      return state;
+    })()`);
+    check(
+      storageFailureMessage ===
+        '导入失败，浏览器存储空间不可用或已满' &&
+        storageFailureState.stored === 1 &&
+        storageFailureState.cards === 1,
+      '浏览器存储失败时不会声称导入成功或修改当前列表',
+    );
+
+    await evaluate(
+      `localStorage.setItem('timebook.records.v1', ${JSON.stringify(
+        JSON.stringify(baselineStoredRecords),
+      )})`,
     );
 
     await reload();

@@ -7,7 +7,17 @@ import {
   toDateStamp,
 } from './time';
 
-export type ExportFormat = 'md' | 'txt' | 'html';
+export const BACKUP_SCHEMA = 'timebook.records';
+export const BACKUP_VERSION = 1;
+
+export type ExportFormat = 'md' | 'txt' | 'html' | 'json';
+
+export interface RecordsBackup {
+  schema: typeof BACKUP_SCHEMA;
+  version: typeof BACKUP_VERSION;
+  exportedAt: string;
+  records: TimeRecord[];
+}
 
 interface ExportFile {
   content: string;
@@ -219,6 +229,20 @@ ${cards}
 `;
 }
 
+export function buildJsonBackup(
+  records: TimeRecord[],
+  exportedAt: Date,
+): string {
+  const backup: RecordsBackup = {
+    schema: BACKUP_SCHEMA,
+    version: BACKUP_VERSION,
+    exportedAt: exportedAt.toISOString(),
+    records,
+  };
+
+  return `${JSON.stringify(backup, null, 2)}\n`;
+}
+
 export function createExportFile(
   format: ExportFormat,
   records: TimeRecord[],
@@ -242,10 +266,18 @@ export function createExportFile(
     };
   }
 
+  if (format === 'html') {
+    return {
+      content: buildHtml(records, exportedAt),
+      filename: `timebook-records-${dateStamp}.html`,
+      mimeType: 'text/html;charset=utf-8',
+    };
+  }
+
   return {
-    content: buildHtml(records, exportedAt),
-    filename: `timebook-records-${dateStamp}.html`,
-    mimeType: 'text/html;charset=utf-8',
+    content: buildJsonBackup(records, exportedAt),
+    filename: `timebook-backup-${dateStamp}.json`,
+    mimeType: 'application/json;charset=utf-8',
   };
 }
 

@@ -47,11 +47,13 @@ function readCollection<T>(
   }
 }
 
-function writeCollection<T>(key: string, value: T[]): void {
+function writeCollection<T>(key: string, value: T[]): boolean {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
     // The app remains usable when storage is blocked or full.
+    return false;
   }
 }
 
@@ -59,8 +61,8 @@ export function readRecords(): TimeRecord[] {
   return readCollection(RECORDS_KEY, isTimeRecord);
 }
 
-export function writeRecords(records: TimeRecord[]): void {
-  writeCollection(RECORDS_KEY, records);
+export function writeRecords(records: TimeRecord[]): boolean {
+  return writeCollection(RECORDS_KEY, records);
 }
 
 export function readHabits(): Habit[] {
