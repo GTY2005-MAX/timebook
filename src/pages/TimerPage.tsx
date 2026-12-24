@@ -230,7 +230,6 @@ export default function TimerPage() {
           >
             记录
           </button>
-          <p className="form-actions__hint">结束时间可随时手动调整</p>
         </div>
       </form>
 

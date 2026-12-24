@@ -347,13 +347,6 @@ select:disabled {
 .form-actions {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
-}
-
-.form-actions__hint {
-  margin: 0;
-  color: var(--color-muted);
-  font-size: 13px;
 }
 
 .button {
@@ -774,17 +767,11 @@ select:disabled {
 
   .form-actions {
     align-items: stretch;
-    flex-direction: column;
-    gap: 9px;
   }
 
   .button--wide-mobile {
     width: 100%;
     min-height: 48px;
-  }
-
-  .form-actions__hint {
-    text-align: center;
   }
 
   .add-habit {

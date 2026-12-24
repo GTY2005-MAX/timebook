@@ -292,6 +292,7 @@ async function run() {
         manageHabitsLinkRemoved: ![...document.querySelectorAll('a')].some((link) => link.textContent?.trim() === '管理常做事项'),
         oldHabitHelperRemoved: !document.querySelector('#activity-help') && ![...document.querySelectorAll('a')].some((link) => link.textContent?.trim() === '添加常做事项'),
         emptyHabitPicks: document.querySelectorAll('.habit-pick').length === 0,
+        adjustTimeHintRemoved: ![...document.querySelectorAll('p')].some((item) => item.textContent?.trim() === '结束时间可随时手动调整'),
         hash: location.hash,
         startType: start?.type,
         endType: end?.type,
@@ -321,7 +322,8 @@ async function run() {
         initial.durationPanelLabel === '总时长' &&
         initial.manageHabitsLinkRemoved &&
         initial.oldHabitHelperRemoved &&
-        initial.emptyHabitPicks,
+        initial.emptyHabitPicks &&
+        initial.adjustTimeHintRemoved,
       '计时页事项、做法、总时长与管理链接不显示文案',
     );
     check(
