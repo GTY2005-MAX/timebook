@@ -769,7 +769,9 @@ async function run() {
             Math.abs(dateInputs[0].getBoundingClientRect().top - dateInputs[1].getBoundingClientRect().top) <= 1,
           dateInputsSizedAndCentered: dateInputs.every((input) => {
             const style = getComputedStyle(input);
-            return parseFloat(style.fontSize) >= 13.5 &&
+            const fontSize = parseFloat(style.fontSize);
+            return fontSize >= 24 &&
+              fontSize >= input.clientHeight * 0.48 &&
               style.textAlign === 'center' &&
               style.alignItems === 'center' &&
               style.justifyContent === 'center' &&
@@ -838,7 +840,9 @@ async function run() {
           Math.abs(dateInputs[0].getBoundingClientRect().top - dateInputs[1].getBoundingClientRect().top) <= 1,
         sizedAndCentered: dateInputs.every((input) => {
           const style = getComputedStyle(input);
-          return parseFloat(style.fontSize) >= 11.5 &&
+          const fontSize = parseFloat(style.fontSize);
+          return fontSize >= 21.5 &&
+            fontSize >= input.clientHeight * 0.45 &&
             style.textAlign === 'center' &&
             style.alignItems === 'center' &&
             style.justifyContent === 'center' &&
