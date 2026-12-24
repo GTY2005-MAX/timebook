@@ -285,6 +285,8 @@ async function run() {
         durationLabelRemoved: !document.querySelector('.duration-panel__label'),
         durationPanelLabel: durationPanel?.getAttribute('aria-label'),
         manageHabitsLinkRemoved: ![...document.querySelectorAll('a')].some((link) => link.textContent?.trim() === '管理常做事项'),
+        oldHabitHelperRemoved: !document.querySelector('#activity-help') && ![...document.querySelectorAll('a')].some((link) => link.textContent?.trim() === '添加常做事项'),
+        emptyHabitPicks: document.querySelectorAll('.habit-pick').length === 0,
         hash: location.hash,
         startType: start?.type,
         endType: end?.type,
@@ -306,7 +308,9 @@ async function run() {
         initial.detailLabelHidden &&
         initial.durationLabelRemoved &&
         initial.durationPanelLabel === '总时长' &&
-        initial.manageHabitsLinkRemoved,
+        initial.manageHabitsLinkRemoved &&
+        initial.oldHabitHelperRemoved &&
+        initial.emptyHabitPicks,
       '计时页事项、做法、总时长与管理链接不显示文案',
     );
     check(
@@ -466,6 +470,7 @@ async function run() {
         list: input?.getAttribute('list'),
         disabled: input?.disabled,
         options: [...document.querySelectorAll('#habit-options option')].map((item) => item.value),
+        buttons: [...document.querySelectorAll('.habit-pick')].map((item) => item.textContent?.trim()),
       };
     })()`);
     check(
@@ -473,8 +478,35 @@ async function run() {
         timerWithHabits.type === 'text' &&
         timerWithHabits.list === 'habit-options' &&
         !timerWithHabits.disabled &&
-        timerWithHabits.options.includes('写周报'),
-      '新增常做事项后可作为输入候选立即选择',
+        timerWithHabits.options.includes('写周报') &&
+        JSON.stringify(timerWithHabits.buttons) ===
+          JSON.stringify(['写周报', '阅读资料']),
+      '新增常做事项后同时显示为候选项与快捷按钮',
+    );
+
+    const quickPick = await evaluate(`(() => {
+      window.__hapticCalls = [];
+      Object.defineProperty(navigator, 'vibrate', {
+        configurable: true,
+        value: (pattern) => {
+          window.__hapticCalls.push(pattern);
+          return true;
+        },
+      });
+      const button = [...document.querySelectorAll('.habit-pick')]
+        .find((item) => item.textContent?.trim() === '写周报');
+      button.click();
+      return new Promise((resolve) => setTimeout(() => resolve({
+        value: document.querySelector('#activity')?.value,
+        pressed: button.getAttribute('aria-pressed'),
+        hapticCalls: window.__hapticCalls,
+      }), 50));
+    })()`);
+    check(
+      quickPick.value === '写周报' &&
+        quickPick.pressed === 'true' &&
+        quickPick.hapticCalls.includes(10),
+      '点击常做事项按钮会填入输入框、标记选中并触发轻微震动',
     );
 
     await evaluate(`(() => {

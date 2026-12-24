@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link } from 'react-router-dom';
 import { useTimebook } from '../context';
 import { createId } from '../lib/storage';
 import {
@@ -31,6 +30,15 @@ export default function TimerPage() {
       }
     };
   }, []);
+
+  function selectHabit(name: string) {
+    setActivity(name);
+    setFormError('');
+
+    if (typeof navigator.vibrate === 'function') {
+      navigator.vibrate(10);
+    }
+  }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -157,26 +165,30 @@ export default function TimerPage() {
               setActivity(event.target.value);
               setFormError('');
             }}
-            aria-describedby="activity-help"
           />
           <datalist id="habit-options">
             {habits.map((habit) => (
               <option key={habit.id} value={habit.name} />
             ))}
           </datalist>
-          <p id="activity-help" className="field-help">
-            {habits.length === 0 ? (
-              <>
-                可直接输入事项，或先
-                <Link className="inline-link" to="/habits">
-                  添加常做事项
-                </Link>
-                方便后续选择。
-              </>
-            ) : (
-              '可直接输入，也可从已添加的常做事项中选择。'
-            )}
-          </p>
+          {habits.length > 0 && (
+            <div
+              className="habit-picks"
+              aria-label="已添加的常做事项快捷按钮"
+            >
+              {habits.map((habit) => (
+                <button
+                  key={habit.id}
+                  className="habit-pick"
+                  type="button"
+                  aria-pressed={activity === habit.name}
+                  onClick={() => selectHabit(habit.name)}
+                >
+                  {habit.name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="field">
