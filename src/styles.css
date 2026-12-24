@@ -709,14 +709,20 @@ select:disabled {
   }
 
   .time-grid input[type="datetime-local"] {
-    padding-inline: 5px;
-    font-size: clamp(10px, 3.2vw, 12.5px);
-    letter-spacing: -0.02em;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-inline: 3px;
+    font-size: clamp(12px, 3.6vw, 14px);
+    font-weight: 500;
+    letter-spacing: -0.035em;
+    line-height: 1.2;
+    text-align: center;
   }
 
   .time-grid input[type="datetime-local"]::-webkit-calendar-picker-indicator {
-    padding: 0;
-    margin-inline-start: 0;
+    display: none;
   }
 
   .habit-pick {
@@ -808,11 +814,17 @@ select:disabled {
   input[type="datetime-local"] {
     -webkit-appearance: none;
     appearance: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
   }
 
   input[type="datetime-local"]::-webkit-date-and-time-value {
+    width: 100%;
     min-width: 0;
-    text-align: left;
+    margin: 0;
+    text-align: center;
   }
 }
 

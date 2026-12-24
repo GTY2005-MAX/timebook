@@ -747,14 +747,23 @@ async function run() {
           }),
           dateInputsShareRow: dateInputs.length < 2 ||
             Math.abs(dateInputs[0].getBoundingClientRect().top - dateInputs[1].getBoundingClientRect().top) <= 1,
+          dateInputsSizedAndCentered: dateInputs.every((input) => {
+            const style = getComputedStyle(input);
+            return parseFloat(style.fontSize) >= 13.5 &&
+              style.textAlign === 'center' &&
+              style.alignItems === 'center' &&
+              style.justifyContent === 'center' &&
+              input.scrollWidth <= input.clientWidth + 1;
+          }),
         };
       })()`);
       check(
         mobileLayout.headingVisible &&
           mobileLayout.pageWidth <= mobileLayout.viewport &&
           mobileLayout.dateInputsContained &&
-          mobileLayout.dateInputsShareRow,
-        `390px 移动端布局无溢出、日期框不越界且起止时间同排（${route.hash}）`,
+          mobileLayout.dateInputsShareRow &&
+          mobileLayout.dateInputsSizedAndCentered,
+        `390px 移动端布局正常，日期文字更大且在框内居中（${route.hash}）`,
       );
 
       if (process.env.E2E_SCREENSHOT_DIR) {
@@ -773,6 +782,44 @@ async function run() {
         );
       }
     }
+
+    await page.send('Emulation.setDeviceMetricsOverride', {
+      width: 320,
+      height: 700,
+      deviceScaleFactor: 2,
+      mobile: true,
+    });
+    await evaluate("location.hash = '#/'");
+    await delay(80);
+    const compactLayout = await evaluate(`(() => {
+      const dateInputs = [...document.querySelectorAll('input[type="datetime-local"]')];
+      return {
+        viewport: window.innerWidth,
+        pageWidth: document.documentElement.scrollWidth,
+        contained: dateInputs.every((input) => {
+          const inputBounds = input.getBoundingClientRect();
+          const fieldBounds = input.closest('.field').getBoundingClientRect();
+          return inputBounds.left >= fieldBounds.left - 1 && inputBounds.right <= fieldBounds.right + 1;
+        }),
+        sameRow: dateInputs.length === 2 &&
+          Math.abs(dateInputs[0].getBoundingClientRect().top - dateInputs[1].getBoundingClientRect().top) <= 1,
+        sizedAndCentered: dateInputs.every((input) => {
+          const style = getComputedStyle(input);
+          return parseFloat(style.fontSize) >= 11.5 &&
+            style.textAlign === 'center' &&
+            style.alignItems === 'center' &&
+            style.justifyContent === 'center' &&
+            input.scrollWidth <= input.clientWidth + 1;
+        }),
+      };
+    })()`);
+    check(
+      compactLayout.pageWidth <= compactLayout.viewport &&
+        compactLayout.contained &&
+        compactLayout.sameRow &&
+        compactLayout.sizedAndCentered,
+      '320px 窄屏下两个日期框仍同排、居中且不溢出',
+    );
 
     await delay(150);
     check(browserErrors.length === 0, '页面运行期间无控制台错误或未捕获异常');
