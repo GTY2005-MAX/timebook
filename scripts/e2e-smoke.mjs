@@ -790,8 +790,14 @@ async function run() {
           dateInputsSizedAndCentered: dateInputs.every((input) => {
             const style = getComputedStyle(input);
             const fontSize = parseFloat(style.fontSize);
+            const letterSpacing = parseFloat(style.letterSpacing);
             return fontSize >= 24 &&
               fontSize >= input.clientHeight * 0.48 &&
+              input.getBoundingClientRect().height <= 48 &&
+              letterSpacing > 0 &&
+              letterSpacing <= 0.6 &&
+              style.fontStretch === '110%' &&
+              style.fontVariantNumeric === 'tabular-nums' &&
               style.textAlign === 'center' &&
               style.alignItems === 'center' &&
               style.justifyContent === 'center' &&
