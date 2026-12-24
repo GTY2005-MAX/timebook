@@ -1,0 +1,695 @@
+import { spawn } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  writeFileSync,
+} from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const checks = [];
+
+function check(condition, message) {
+  if (!condition) throw new Error(message);
+  checks.push(message);
+  console.log(`  ✓ ${message}`);
+}
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      const port = typeof address === 'object' && address ? address.port : 0;
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+function findBrowser() {
+  const candidates = [
+    process.env.BROWSER_PATH,
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+  ].filter(Boolean);
+
+  return candidates.find((candidate) => existsSync(candidate));
+}
+
+async function waitForHttp(url, attempts = 80) {
+  let lastError;
+  for (let index = 0; index < attempts; index += 1) {
+    try {
+      const response = await fetch(url);
+      if (response.ok) return response;
+    } catch (error) {
+      lastError = error;
+    }
+    await delay(150);
+  }
+  throw lastError ?? new Error(`等待服务超时：${url}`);
+}
+
+class CdpClient {
+  constructor(webSocketUrl) {
+    this.nextId = 1;
+    this.pending = new Map();
+    this.listeners = new Map();
+    this.socket = new WebSocket(webSocketUrl);
+  }
+
+  async connect() {
+    await new Promise((resolve, reject) => {
+      this.socket.addEventListener('open', resolve, { once: true });
+      this.socket.addEventListener('error', reject, { once: true });
+    });
+
+    this.socket.addEventListener('message', (event) => {
+      const message = JSON.parse(String(event.data));
+      if (message.id) {
+        const handler = this.pending.get(message.id);
+        if (!handler) return;
+        this.pending.delete(message.id);
+        if (message.error) {
+          handler.reject(new Error(message.error.message));
+        } else {
+          handler.resolve(message.result);
+        }
+        return;
+      }
+
+      for (const listener of this.listeners.get(message.method) ?? []) {
+        listener(message.params ?? {});
+      }
+    });
+  }
+
+  on(method, listener) {
+    const handlers = this.listeners.get(method) ?? [];
+    handlers.push(listener);
+    this.listeners.set(method, handlers);
+  }
+
+  send(method, params = {}) {
+    const id = this.nextId;
+    this.nextId += 1;
+
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  close() {
+    this.socket.close();
+  }
+}
+
+async function run() {
+  const browserPath = findBrowser();
+  if (!browserPath) {
+    throw new Error(
+      '未找到 Chrome/Edge/Chromium。可通过 BROWSER_PATH 指定浏览器可执行文件。',
+    );
+  }
+
+  const [appPort, debugPort] = await Promise.all([
+    getFreePort(),
+    getFreePort(),
+  ]);
+  const appUrl = `http://127.0.0.1:${appPort}/`;
+  const profileDir = mkdtempSync(path.join(tmpdir(), 'timebook-e2e-'));
+
+  const server = spawn(
+    process.execPath,
+    [
+      path.join(root, 'node_modules', 'vite', 'bin', 'vite.js'),
+      'preview',
+      '--host',
+      '127.0.0.1',
+      '--port',
+      String(appPort),
+      '--strictPort',
+    ],
+    { cwd: root, stdio: 'ignore', windowsHide: true },
+  );
+
+  const browser = spawn(
+    browserPath,
+    [
+      '--headless=new',
+      '--disable-gpu',
+      '--no-first-run',
+      '--no-default-browser-check',
+      `--remote-debugging-port=${debugPort}`,
+      `--user-data-dir=${profileDir}`,
+      'about:blank',
+    ],
+    { stdio: 'ignore', windowsHide: true },
+  );
+
+  let client;
+  try {
+    await waitForHttp(appUrl);
+    const versionResponse = await waitForHttp(
+      `http://127.0.0.1:${debugPort}/json/version`,
+    );
+    const version = await versionResponse.json();
+    client = new CdpClient(version.webSocketDebuggerUrl);
+    await client.connect();
+
+    const { targetId } = await client.send('Target.createTarget', {
+      url: 'about:blank',
+    });
+    const targets = await (
+      await fetch(`http://127.0.0.1:${debugPort}/json/list`)
+    ).json();
+    const target = targets.find((item) => item.id === targetId);
+    if (!target) throw new Error('无法创建浏览器测试页面');
+
+    const page = new CdpClient(target.webSocketDebuggerUrl);
+    await page.connect();
+
+    const browserErrors = [];
+    const dialogs = [];
+    page.on('Runtime.exceptionThrown', ({ exceptionDetails }) => {
+      browserErrors.push(
+        exceptionDetails?.exception?.description ??
+          exceptionDetails?.text ??
+          '未知页面异常',
+      );
+    });
+    page.on('Runtime.consoleAPICalled', ({ type, args }) => {
+      if (type !== 'error') return;
+      browserErrors.push(
+        args.map((item) => item.value ?? item.description ?? '').join(' '),
+      );
+    });
+    page.on('Log.entryAdded', ({ entry }) => {
+      if (entry.level === 'error') browserErrors.push(entry.text);
+    });
+    page.on('Page.javascriptDialogOpening', async (dialog) => {
+      dialogs.push(dialog.message);
+      await page.send('Page.handleJavaScriptDialog', { accept: true });
+    });
+
+    await Promise.all([
+      page.send('Page.enable'),
+      page.send('Runtime.enable'),
+      page.send('Log.enable'),
+    ]);
+
+    async function evaluate(expression) {
+      const result = await page.send('Runtime.evaluate', {
+        expression,
+        awaitPromise: true,
+        returnByValue: true,
+        userGesture: true,
+      });
+      if (result.exceptionDetails) {
+        throw new Error(
+          result.exceptionDetails.exception?.description ??
+            result.exceptionDetails.text,
+        );
+      }
+      return result.result.value;
+    }
+
+    async function navigate(url) {
+      const loaded = new Promise((resolve) => {
+        const handler = () => resolve();
+        page.on('Page.loadEventFired', handler);
+      });
+      await page.send('Page.navigate', { url });
+      await loaded;
+      await delay(80);
+    }
+
+    async function reload() {
+      const loaded = new Promise((resolve) => {
+        const handler = () => resolve();
+        page.on('Page.loadEventFired', handler);
+      });
+      await page.send('Page.reload', { ignoreCache: true });
+      await loaded;
+      await delay(80);
+    }
+
+    async function waitFor(expression, message, attempts = 50) {
+      for (let index = 0; index < attempts; index += 1) {
+        if (await evaluate(expression)) return;
+        await delay(80);
+      }
+      throw new Error(message);
+    }
+
+    console.log('\n计时本端到端冒烟检查');
+
+    await page.send('Emulation.setDeviceMetricsOverride', {
+      width: 1280,
+      height: 900,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
+    await navigate(appUrl);
+    await evaluate('localStorage.clear()');
+    await navigate(appUrl);
+
+    const initial = await evaluate(`(() => {
+      const start = document.querySelector('#start-time');
+      const end = document.querySelector('#end-time');
+      return {
+        heading: document.querySelector('h1')?.textContent,
+        hash: location.hash,
+        startType: start?.type,
+        endType: end?.type,
+        startValue: start?.value,
+        endValue: end?.value,
+        nav: [...document.querySelectorAll('.site-nav__link')].map((node) => node.textContent?.trim()),
+      };
+    })()`);
+    check(initial.heading === '这件事，花了多久？', '默认首页直接显示计时表单');
+    check(
+      initial.hash === '#/' || initial.hash === '',
+      '默认路由进入计时页',
+    );
+    check(
+      initial.startType === 'datetime-local' &&
+        initial.endType === 'datetime-local',
+      '起止时间均为 datetime-local 输入框',
+    );
+    check(
+      Boolean(initial.startValue) && initial.startValue === initial.endValue,
+      '开始和结束时间默认初始化为同一当前时间',
+    );
+    await delay(1_100);
+    const endAfterWait = await evaluate(
+      "document.querySelector('#end-time').value",
+    );
+    check(
+      endAfterWait === initial.endValue,
+      '结束时间不会随页面停留自动刷新',
+    );
+    check(
+      JSON.stringify(initial.nav) ===
+        JSON.stringify(['计时', '常做事项', '记录']),
+      '顶部导航文案为计时、常做事项、记录',
+    );
+
+    const durationResult = await evaluate(`(() => {
+      const setInput = (selector, value) => {
+        const input = document.querySelector(selector);
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+        setter.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+      setInput('#start-time', '2026-03-14T09:30');
+      setInput('#end-time', '2026-03-14T10:45');
+      return new Promise((resolve) => setTimeout(() => resolve(
+        document.querySelector('.duration-panel__value')?.textContent?.trim()
+      ), 40));
+    })()`);
+    check(durationResult === '1小时15分钟', '修改起止时间后实时显示 1小时15分钟');
+
+    const reversed = await evaluate(`(() => {
+      const input = document.querySelector('#end-time');
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      setter.call(input, '2026-03-14T09:00');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      return new Promise((resolve) => setTimeout(() => resolve({
+        error: document.querySelector('#time-error')?.textContent?.trim(),
+        disabled: document.querySelector('button[type="submit"]')?.disabled,
+      }), 40));
+    })()`);
+    check(
+      reversed.error === '结束时间不能早于开始时间' && reversed.disabled,
+      '结束早于开始时显示错误并禁用记录',
+    );
+
+    await evaluate(`(() => {
+      const input = document.querySelector('#end-time');
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      setter.call(input, '2026-03-14T10:45');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      location.hash = '#/habits';
+    })()`);
+    await waitFor(
+      "document.querySelector('h1')?.textContent === '常做事项'",
+      '未进入常做事项页',
+    );
+
+    async function addHabit(name) {
+      await evaluate(`(() => {
+        const input = document.querySelector('#new-habit');
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+        setter.call(input, ${JSON.stringify(name)});
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+        document.querySelector('.add-habit').requestSubmit();
+      })()`);
+      await delay(50);
+    }
+
+    await addHabit('写周报');
+    await addHabit('阅读');
+    await addHabit('  写周报  ');
+    const habitsAfterAdd = await evaluate(`({
+      names: [...document.querySelectorAll('.habit-row__name')].map((node) => node.textContent?.trim()),
+      error: document.querySelector('#add-error')?.textContent?.trim(),
+    })`);
+    check(
+      JSON.stringify(habitsAfterAdd.names) ===
+        JSON.stringify(['写周报', '阅读']),
+      '常做事项支持新增且按名称去重',
+    );
+    check(habitsAfterAdd.error === '已有同名事项', '重复常做事项显示校验错误');
+
+    await evaluate(`(() => {
+      const row = [...document.querySelectorAll('.habit-row')].find((item) =>
+        item.querySelector('.habit-row__name')?.textContent?.trim() === '阅读'
+      );
+      [...row.querySelectorAll('button')].find((button) => button.textContent.trim() === '编辑').click();
+    })()`);
+    await delay(40);
+    await evaluate(`(() => {
+      const input = document.querySelector('.habit-edit input');
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      setter.call(input, '阅读资料');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      document.querySelector('.habit-edit').requestSubmit();
+    })()`);
+    await delay(50);
+    const editedNames = await evaluate(
+      "[...document.querySelectorAll('.habit-row__name')].map((node) => node.textContent?.trim())",
+    );
+    check(
+      JSON.stringify(editedNames) === JSON.stringify(['写周报', '阅读资料']),
+      '常做事项支持编辑名称',
+    );
+
+    await evaluate("location.hash = '#/'");
+    await waitFor(
+      "document.querySelector('h1')?.textContent === '这件事，花了多久？'",
+      '未返回计时页',
+    );
+    const timerWithHabits = await evaluate(`(() => {
+      const options = [...document.querySelectorAll('#activity option')].map((item) => ({
+        value: item.value,
+        text: item.textContent?.trim(),
+      }));
+      return options;
+    })()`);
+    check(
+      timerWithHabits.some((item) => item.value === '写周报'),
+      '新增常做事项后计时页下拉框可立即选择',
+    );
+
+    await evaluate(`(() => {
+      const setInput = (selector, value) => {
+        const input = document.querySelector(selector);
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+        setter.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+      setInput('#start-time', '2026-03-14T09:30');
+      setInput('#end-time', '2026-03-14T10:45');
+      const select = document.querySelector('#activity');
+      const selectSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
+      selectSetter.call(select, '写周报');
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      const detail = document.querySelector('#detail');
+      const textSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+      textSetter.call(detail, '<script>alert(1)</script>\\n第二行 & "引用"');
+      detail.dispatchEvent(new Event('input', { bubbles: true }));
+      detail.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await delay(50);
+    await evaluate("document.querySelector('.form-stack').requestSubmit()");
+    await delay(80);
+
+    const afterRecord = await evaluate(`(() => {
+      const stored = JSON.parse(localStorage.getItem('timebook.records.v1') || '[]');
+      return {
+        toast: document.querySelector('.toast')?.textContent?.trim(),
+        activity: document.querySelector('#activity')?.value,
+        detail: document.querySelector('#detail')?.value,
+        start: document.querySelector('#start-time')?.value,
+        end: document.querySelector('#end-time')?.value,
+        stored,
+      };
+    })()`);
+    check(afterRecord.toast === '已记录', '保存记录后显示“已记录”轻提示');
+    check(
+      afterRecord.activity === '' &&
+        afterRecord.detail === '' &&
+        afterRecord.start === afterRecord.end,
+      '保存后表单重置为当前时间并清空事项与具体做法',
+    );
+    check(
+      afterRecord.stored.length === 1 &&
+        afterRecord.stored[0].activity === '写周报' &&
+        afterRecord.stored[0].durationMinutes === 75,
+      '记录写入 timebook.records.v1 且时长与数据模型正确',
+    );
+
+    await evaluate("location.hash = '#/habits'");
+    await waitFor(
+      "document.querySelector('h1')?.textContent === '常做事项'",
+      '未进入常做事项页进行删除',
+    );
+    await evaluate(`(() => {
+      const row = [...document.querySelectorAll('.habit-row')].find((item) =>
+        item.querySelector('.habit-row__name')?.textContent?.trim() === '写周报'
+      );
+      [...row.querySelectorAll('button')].find((button) => button.textContent.trim() === '删除').click();
+    })()`);
+    await delay(80);
+    const afterHabitDelete = await evaluate(`({
+      habits: JSON.parse(localStorage.getItem('timebook.habits.v1') || '[]').map((item) => item.name),
+      records: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]'),
+    })`);
+    check(
+      dialogs.some((message) => message.includes('确定删除常做事项')),
+      '删除常做事项前触发确认对话框',
+    );
+    check(
+      !afterHabitDelete.habits.includes('写周报') &&
+        afterHabitDelete.records[0]?.activity === '写周报',
+      '删除常做事项不会破坏已有记录',
+    );
+
+    await evaluate("location.hash = '#/records'");
+    await waitFor(
+      "document.querySelector('h1')?.textContent === '全部记录'",
+      '未进入记录页',
+    );
+    const recordView = await evaluate(`({
+      date: document.querySelector('.record-card__date')?.textContent?.trim(),
+      time: document.querySelector('.record-card__time')?.textContent?.trim(),
+      activity: document.querySelector('.record-card__activity')?.textContent?.trim(),
+      duration: document.querySelector('.duration-badge')?.textContent?.trim(),
+      detail: document.querySelector('.record-card__detail p')?.textContent,
+    })`);
+    check(recordView.date === '2026年3月14日', '记录页日期格式为“2026年3月14日”');
+    check(recordView.time === '09:30-10:45', '记录页使用 24 小时制显示起止时间');
+    check(
+      recordView.activity === '写周报' &&
+        recordView.duration === '1小时15分钟' &&
+        recordView.detail === '<script>alert(1)</script>\n第二行 & "引用"',
+      '记录页正确显示事项、时长与多行具体做法',
+    );
+
+    const exports = await evaluate(`(async () => {
+      const originalCreate = URL.createObjectURL;
+      const originalRevoke = URL.revokeObjectURL;
+      const originalClick = HTMLAnchorElement.prototype.click;
+      let lastBlob;
+      let lastDownload;
+      URL.createObjectURL = (blob) => {
+        lastBlob = blob;
+        return 'blob:timebook-test';
+      };
+      URL.revokeObjectURL = () => {};
+      HTMLAnchorElement.prototype.click = function click() {
+        lastDownload = { download: this.download, href: this.href };
+      };
+      const output = {};
+      const buttons = [...document.querySelectorAll('.export-actions button')];
+      for (const button of buttons) {
+        lastBlob = undefined;
+        lastDownload = undefined;
+        button.click();
+        output[button.textContent.trim()] = {
+          filename: lastDownload?.download,
+          content: await lastBlob.text(),
+        };
+      }
+      URL.createObjectURL = originalCreate;
+      URL.revokeObjectURL = originalRevoke;
+      HTMLAnchorElement.prototype.click = originalClick;
+      return output;
+    })()`);
+    check(
+      /^timebook-records-\d{4}-\d{2}-\d{2}\.md$/.test(
+        exports.Markdown.filename,
+      ) && exports.Markdown.content.includes('1小时15分钟'),
+      'Markdown 导出文件名含日期且包含完整记录',
+    );
+    check(
+      /^timebook-records-\d{4}-\d{2}-\d{2}\.txt$/.test(exports.Text.filename) &&
+        exports.Text.content.includes('具体做法：'),
+      'Text 导出文件名含日期且结构清晰',
+    );
+    check(
+      /^timebook-records-\d{4}-\d{2}-\d{2}\.html$/.test(
+        exports.HTML.filename,
+      ) &&
+        exports.HTML.content.startsWith('<!doctype html>') &&
+        exports.HTML.content.includes('<meta charset="UTF-8">') &&
+        exports.HTML.content.includes('<style>'),
+      'HTML 导出为含 UTF-8 与内联 CSS 的完整独立文档',
+    );
+    const parsedHtml = await evaluate(`(() => {
+      const doc = new DOMParser().parseFromString(${JSON.stringify(
+        exports.HTML.content,
+      )}, 'text/html');
+      const detail = doc.querySelector('.detail');
+      return {
+        activity: doc.querySelector('.record__activity')?.textContent,
+        duration: doc.querySelector('.record__duration')?.textContent,
+        detailText: detail?.textContent,
+        rawScriptPresent: detail?.innerHTML.includes('<script>'),
+        scriptCount: doc.querySelectorAll('.records script').length,
+        brCount: detail?.querySelectorAll('br').length,
+      };
+    })()`);
+    check(
+      parsedHtml.activity === '写周报' &&
+        parsedHtml.duration === '1小时15分钟' &&
+        parsedHtml.detailText ===
+          '<script>alert(1)</script>第二行 & "引用"' &&
+        !parsedHtml.rawScriptPresent &&
+        parsedHtml.scriptCount === 0 &&
+        parsedHtml.brCount === 1,
+      'HTML 导出内容正确转义用户输入且不执行注入脚本',
+    );
+
+    await reload();
+    const persisted = await evaluate(`({
+      cards: document.querySelectorAll('.record-card').length,
+      activity: document.querySelector('.record-card__activity')?.textContent?.trim(),
+      habits: JSON.parse(localStorage.getItem('timebook.habits.v1') || '[]').map((item) => item.name),
+    })`);
+    check(
+      persisted.cards === 1 &&
+        persisted.activity === '写周报' &&
+        JSON.stringify(persisted.habits) === JSON.stringify(['阅读资料']),
+      '刷新页面后记录与常做事项仍从 localStorage 恢复',
+    );
+
+    await evaluate(`(() => {
+      const row = [...document.querySelectorAll('.record-card')];
+      [...document.querySelector('.record-card__footer').querySelectorAll('button')]
+        .find((button) => button.textContent.trim() === '删除记录').click();
+    })()`);
+    await delay(80);
+    const afterRecordDelete = await evaluate(`({
+      stored: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]').length,
+      empty: document.querySelector('.empty-state p')?.textContent?.trim(),
+    })`);
+    check(
+      dialogs.some((message) => message.includes('确定删除')) &&
+        afterRecordDelete.stored === 0 &&
+        afterRecordDelete.empty === '还没有记录',
+      '删除记录前确认，删除后显示“还没有记录”空状态',
+    );
+
+    await page.send('Emulation.setDeviceMetricsOverride', {
+      width: 390,
+      height: 844,
+      deviceScaleFactor: 2,
+      mobile: true,
+    });
+    const mobileRoutes = [
+      { hash: '#/', name: 'timer' },
+      { hash: '#/habits', name: 'habits' },
+      { hash: '#/records', name: 'records' },
+    ];
+    for (const route of mobileRoutes) {
+      await evaluate(`location.hash = ${JSON.stringify(route.hash)}`);
+      await delay(80);
+      const mobileLayout = await evaluate(`({
+        viewport: window.innerWidth,
+        pageWidth: document.documentElement.scrollWidth,
+        headingVisible: Boolean(document.querySelector('h1')?.offsetHeight),
+      })`);
+      check(
+        mobileLayout.headingVisible &&
+          mobileLayout.pageWidth <= mobileLayout.viewport,
+        `390px 移动端布局无横向溢出（${route.hash}）`,
+      );
+
+      if (process.env.E2E_SCREENSHOT_DIR) {
+        mkdirSync(process.env.E2E_SCREENSHOT_DIR, { recursive: true });
+        const screenshot = await page.send('Page.captureScreenshot', {
+          format: 'png',
+          fromSurface: true,
+          captureBeyondViewport: false,
+        });
+        writeFileSync(
+          path.join(
+            process.env.E2E_SCREENSHOT_DIR,
+            `timebook-mobile-${route.name}.png`,
+          ),
+          Buffer.from(screenshot.data, 'base64'),
+        );
+      }
+    }
+
+    await delay(150);
+    check(browserErrors.length === 0, '页面运行期间无控制台错误或未捕获异常');
+    if (browserErrors.length > 0) {
+      throw new Error(`浏览器错误：\n${browserErrors.join('\n')}`);
+    }
+
+    console.log(`\n通过 ${checks.length} 项端到端检查。`);
+    page.close();
+  } finally {
+    if (client) {
+      try {
+        await client.send('Browser.close');
+      } catch {
+        // The browser may already be closing.
+      }
+      client.close();
+    }
+    browser.kill();
+    server.kill();
+  }
+}
+
+run().catch((error) => {
+  console.error(`\n端到端检查失败：${error.message}`);
+  process.exitCode = 1;
+});
