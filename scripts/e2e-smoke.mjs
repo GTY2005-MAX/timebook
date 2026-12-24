@@ -1051,6 +1051,7 @@ async function run() {
       headingHidden: document.querySelector('.page-panel[data-active="true"] h1')?.classList.contains('sr-only'),
       pageHeadingRemoved: !document.querySelector('.page-heading'),
       exportVisible: Boolean(document.querySelector('.export-bar')),
+      exportDescriptionRemoved: !document.querySelector('.export-bar p'),
       actionLabels: [...document.querySelectorAll('.export-actions button')]
         .map((button) => button.textContent?.trim()),
       importAccept: document.querySelector('.record-import-input')?.getAttribute('accept'),
@@ -1059,6 +1060,7 @@ async function run() {
       recordsShell.headingHidden &&
         recordsShell.pageHeadingRemoved &&
         recordsShell.exportVisible &&
+        recordsShell.exportDescriptionRemoved &&
         JSON.stringify(recordsShell.actionLabels) ===
           JSON.stringify([
             'Markdown',

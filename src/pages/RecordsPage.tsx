@@ -151,7 +151,6 @@ export default function RecordsPage() {
       <div className="export-bar card">
         <div>
           <h2>备份与导入</h2>
-          <p>导出全部记录，或导入计时本导出的文件。</p>
         </div>
         <div
           className="export-actions"
