@@ -23,6 +23,32 @@ export function toDateStamp(date: Date): string {
   ].join('-');
 }
 
+export function parseDateValue(value: string): Date | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
+  }
+
+  return date;
+}
+
+export function formatDateValue(value: string): string {
+  const date = parseDateValue(value);
+  if (!date) return '请选择日期';
+
+  return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
+}
+
 export function parseDateTimeLocal(value: string): Date | null {
   if (!value) return null;
 

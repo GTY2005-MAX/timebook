@@ -11,7 +11,10 @@ import { createId } from '../lib/storage';
 import {
   calculateClockDurationMinutes,
   combineDateAndTime,
+  formatDateValue,
   formatDuration,
+  parseDateValue,
+  toDateStamp,
   toTimeValue,
 } from '../lib/time';
 import type { Habit, TimeRecord } from '../types';
@@ -474,9 +477,16 @@ function HabitSheet({
 
 export default function TimerPage() {
   const { habits, setHabits, setRecords } = useTimebook();
-  const [initialTime] = useState(() => toTimeValue(new Date()));
-  const [startTime, setStartTime] = useState(initialTime);
-  const [endTime, setEndTime] = useState(initialTime);
+  const [initialNow] = useState(() => new Date());
+  const [selectedDate, setSelectedDate] = useState(() =>
+    toDateStamp(initialNow),
+  );
+  const [startTime, setStartTime] = useState(() =>
+    toTimeValue(initialNow),
+  );
+  const [endTime, setEndTime] = useState(() =>
+    toTimeValue(initialNow),
+  );
   const [activity, setActivity] = useState('');
   const [detail, setDetail] = useState('');
   const [formError, setFormError] = useState('');
@@ -490,6 +500,7 @@ export default function TimerPage() {
   const durationMinutes = calculateClockDurationMinutes(startTime, endTime);
   const isEarlier = durationMinutes !== null && durationMinutes < 0;
   const missingTime = durationMinutes === null;
+  const selectedDateLabel = formatDateValue(selectedDate);
   useEffect(() => {
     return () => {
       if (toastTimer.current !== null) {
@@ -573,6 +584,12 @@ export default function TimerPage() {
       return;
     }
 
+    const recordDate = parseDateValue(selectedDate);
+    if (!recordDate) {
+      setFormError('请选择当前日期');
+      return;
+    }
+
     const cleanedActivity = activity.trim();
     if (!cleanedActivity) {
       setFormError('请填写做了什么事情');
@@ -580,8 +597,8 @@ export default function TimerPage() {
     }
 
     const savedAt = new Date();
-    const datedStartTime = combineDateAndTime(savedAt, startTime);
-    const datedEndTime = combineDateAndTime(savedAt, endTime);
+    const datedStartTime = combineDateAndTime(recordDate, startTime);
+    const datedEndTime = combineDateAndTime(recordDate, endTime);
     if (!datedStartTime || !datedEndTime) {
       setFormError('请选择完整的开始时间和结束时间');
       return;
@@ -600,6 +617,7 @@ export default function TimerPage() {
     setRecords((current) => [...current, record]);
 
     const resetTime = toTimeValue(savedAt);
+    setSelectedDate(toDateStamp(savedAt));
     setStartTime(resetTime);
     setEndTime(resetTime);
     setActivity('');
@@ -623,8 +641,32 @@ export default function TimerPage() {
 
       <form className="card form-stack" onSubmit={handleSubmit} noValidate>
         <div className="time-grid">
+          <div className="current-date-picker">
+            <label className="current-date-control">
+              <span className="current-date-control__prefix">
+                当前日期：
+              </span>
+              <span className="current-date-control__value">
+                {selectedDateLabel}
+              </span>
+              <input
+                id="record-date"
+                className="current-date-control__input"
+                type="date"
+                value={selectedDate}
+                aria-invalid={!selectedDate}
+                onChange={(event) => {
+                  setSelectedDate(event.target.value);
+                  setFormError('');
+                }}
+              />
+            </label>
+          </div>
+
           <div className="field">
-            <label htmlFor="start-time">开始时间</label>
+            <label className="sr-only" htmlFor="start-time">
+              开始时间
+            </label>
             <input
               id="start-time"
               type="time"
@@ -640,7 +682,9 @@ export default function TimerPage() {
           </div>
 
           <div className="field">
-            <label htmlFor="end-time">结束时间</label>
+            <label className="sr-only" htmlFor="end-time">
+              结束时间
+            </label>
             <input
               id="end-time"
               type="time"

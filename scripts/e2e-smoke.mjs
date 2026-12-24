@@ -309,6 +309,9 @@ async function run() {
     const initial = await evaluate(`(() => {
       const start = document.querySelector('#start-time');
       const end = document.querySelector('#end-time');
+      const recordDate = document.querySelector('#record-date');
+      const dateControl = document.querySelector('.current-date-control');
+      const dateBounds = dateControl?.getBoundingClientRect();
       const activity = document.querySelector('#activity');
       const durationPanel = document.querySelector('.duration-panel');
       const nav = document.querySelector('.site-nav');
@@ -318,6 +321,13 @@ async function run() {
       const activeHeading = document.querySelector('.page-panel[data-active="true"] h1');
       const addHabitButton = document.querySelector('.habit-add');
       const addHabitPlus = addHabitButton?.querySelector('span');
+      const currentDate = new Date();
+      const expectedDateValue = [
+        currentDate.getFullYear(),
+        String(currentDate.getMonth() + 1).padStart(2, '0'),
+        String(currentDate.getDate()).padStart(2, '0'),
+      ].join('-');
+      const expectedDateLabel = \`\${currentDate.getFullYear()}年\${currentDate.getMonth() + 1}月\${currentDate.getDate()}日\`;
       const rootStyle = getComputedStyle(document.documentElement);
       const readColor = (name) => {
         const value = rootStyle.getPropertyValue(name).trim().toLowerCase();
@@ -348,6 +358,19 @@ async function run() {
         endType: end?.type,
         startValue: start?.value,
         endValue: end?.value,
+        dateType: recordDate?.type,
+        dateInputValue: recordDate?.value,
+        dateDisplayValue: document.querySelector('.current-date-control__value')?.textContent?.trim(),
+        dateDisplayPrefix: document.querySelector('.current-date-control__prefix')?.textContent?.trim(),
+        dateClickTarget: Boolean(dateBounds) &&
+          document.elementFromPoint(
+            (dateBounds.left + dateBounds.right) / 2,
+            (dateBounds.top + dateBounds.bottom) / 2,
+          )?.id === 'record-date',
+        expectedDateValue,
+        expectedDateLabel,
+        startLabelHidden: document.querySelector('label[for="start-time"]')?.classList.contains('sr-only'),
+        endLabelHidden: document.querySelector('label[for="end-time"]')?.classList.contains('sr-only'),
         activityTag: activity?.tagName,
         activityWhiteSpace: activity ? getComputedStyle(activity).whiteSpace : '',
         activityOverflowWrap: activity ? getComputedStyle(activity).overflowWrap : '',
@@ -489,6 +512,42 @@ async function run() {
       /^\d{2}:\d{2}$/.test(initial.startValue) &&
         initial.startValue === initial.endValue,
       '开始和结束时间默认初始化为同一当前时分',
+    );
+    check(
+      initial.dateType === 'date' &&
+        initial.dateDisplayPrefix === '当前日期：' &&
+        initial.dateInputValue === initial.expectedDateValue &&
+        initial.dateDisplayValue === initial.expectedDateLabel &&
+        initial.dateClickTarget &&
+        initial.startLabelHidden &&
+        initial.endLabelHidden,
+      '当前日期按年、月、日显示并自动匹配当天，开始与结束文字标签已隐藏',
+    );
+    const customRecordDate = await evaluate(`(() => {
+      const input = document.querySelector('#record-date');
+      const chosen = new Date();
+      chosen.setDate(chosen.getDate() - 3);
+      const value = [
+        chosen.getFullYear(),
+        String(chosen.getMonth() + 1).padStart(2, '0'),
+        String(chosen.getDate()).padStart(2, '0'),
+      ].join('-');
+      const label = \`\${chosen.getFullYear()}年\${chosen.getMonth() + 1}月\${chosen.getDate()}日\`;
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      setter.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      return new Promise((resolve) => setTimeout(() => resolve({
+        value,
+        label,
+        inputValue: input.value,
+        displayed: document.querySelector('.current-date-control__value')?.textContent?.trim(),
+      }), 40));
+    })()`);
+    check(
+      customRecordDate.inputValue === customRecordDate.value &&
+        customRecordDate.displayed === customRecordDate.label,
+      '点击日期并选择后显示内容会同步为所选年月日',
     );
     check(
       initial.activityTag === 'TEXTAREA' &&
@@ -913,6 +972,7 @@ async function run() {
       };
       setControl('#start-time', '09:30', HTMLInputElement.prototype);
       setControl('#end-time', '10:45', HTMLInputElement.prototype);
+      setControl('#record-date', ${JSON.stringify(customRecordDate.value)}, HTMLInputElement.prototype);
       setControl('#activity', '写周报（临时补充）', HTMLTextAreaElement.prototype);
       const detail = document.querySelector('#detail');
       const textSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
@@ -938,10 +998,27 @@ async function run() {
         detail: document.querySelector('#detail')?.value,
         start: document.querySelector('#start-time')?.value,
         end: document.querySelector('#end-time')?.value,
+        recordDate: document.querySelector('#record-date')?.value,
+        recordDateLabel: document.querySelector('.current-date-control__value')?.textContent?.trim(),
         summaryButtons: document.querySelectorAll('.daily-toggle').length,
         stored,
       };
     })()`);
+    const storedRecord = afterRecord.stored[0];
+    const createdAt = storedRecord
+      ? new Date(storedRecord.createdAt)
+      : null;
+    const savedAtStamp = createdAt
+      ? [
+          createdAt.getFullYear(),
+          String(createdAt.getMonth() + 1).padStart(2, '0'),
+          String(createdAt.getDate()).padStart(2, '0'),
+        ].join('-')
+      : '';
+    const savedAtLabel = createdAt
+      ? `${createdAt.getFullYear()}年${createdAt.getMonth() + 1}月${createdAt.getDate()}日`
+      : '';
+    const expectedRecordDate = customRecordDate.label;
     check(
       afterRecord.toast === '已记录' &&
         afterRecord.toastCentered &&
@@ -954,30 +1031,18 @@ async function run() {
         afterRecord.detail === '' &&
         /^\d{2}:\d{2}$/.test(afterRecord.start) &&
         afterRecord.start === afterRecord.end &&
+        afterRecord.recordDate === savedAtStamp &&
+        afterRecord.recordDateLabel === savedAtLabel &&
         afterRecord.summaryButtons === 1,
-      '保存后表单重置且每日总结立即生成当天按钮',
+      '保存后表单与日期重置且每日总结立即生成所选日期按钮',
     );
-    const storedRecord = afterRecord.stored[0];
-    const createdAt = storedRecord
-      ? new Date(storedRecord.createdAt)
-      : null;
-    const createdAtStamp = createdAt
-      ? [
-          createdAt.getFullYear(),
-          String(createdAt.getMonth() + 1).padStart(2, '0'),
-          String(createdAt.getDate()).padStart(2, '0'),
-        ].join('-')
-      : '';
-    const expectedRecordDate = createdAt
-      ? `${createdAt.getFullYear()}年${createdAt.getMonth() + 1}月${createdAt.getDate()}日`
-      : '';
     check(
       afterRecord.stored.length === 1 &&
         storedRecord.activity === '写周报（临时补充）' &&
         storedRecord.durationMinutes === 75 &&
-        storedRecord.startTime === `${createdAtStamp}T09:30` &&
-        storedRecord.endTime === `${createdAtStamp}T10:45`,
-      '记录写入时自动补上当天年月日、时分与时长',
+        storedRecord.startTime === `${customRecordDate.value}T09:30` &&
+        storedRecord.endTime === `${customRecordDate.value}T10:45`,
+      '记录写入时使用用户调整后的年月日、时分与时长',
     );
 
     await evaluate(`(() => {
