@@ -644,21 +644,27 @@ async function run() {
     for (const route of mobileRoutes) {
       await evaluate(`location.hash = ${JSON.stringify(route.hash)}`);
       await delay(80);
-      const mobileLayout = await evaluate(`({
-        viewport: window.innerWidth,
-        pageWidth: document.documentElement.scrollWidth,
-        headingVisible: Boolean(document.querySelector('h1')?.offsetHeight),
-        dateInputsContained: [...document.querySelectorAll('input[type="datetime-local"]')].every((input) => {
-          const inputBounds = input.getBoundingClientRect();
-          const fieldBounds = input.closest('.field').getBoundingClientRect();
-          return inputBounds.left >= fieldBounds.left - 1 && inputBounds.right <= fieldBounds.right + 1;
-        }),
-      })`);
+      const mobileLayout = await evaluate(`(() => {
+        const dateInputs = [...document.querySelectorAll('input[type="datetime-local"]')];
+        return {
+          viewport: window.innerWidth,
+          pageWidth: document.documentElement.scrollWidth,
+          headingVisible: Boolean(document.querySelector('h1')?.offsetHeight),
+          dateInputsContained: dateInputs.every((input) => {
+            const inputBounds = input.getBoundingClientRect();
+            const fieldBounds = input.closest('.field').getBoundingClientRect();
+            return inputBounds.left >= fieldBounds.left - 1 && inputBounds.right <= fieldBounds.right + 1;
+          }),
+          dateInputsShareRow: dateInputs.length < 2 ||
+            Math.abs(dateInputs[0].getBoundingClientRect().top - dateInputs[1].getBoundingClientRect().top) <= 1,
+        };
+      })()`);
       check(
         mobileLayout.headingVisible &&
           mobileLayout.pageWidth <= mobileLayout.viewport &&
-          mobileLayout.dateInputsContained,
-        `390px 移动端布局无横向溢出且日期输入框不越界（${route.hash}）`,
+          mobileLayout.dateInputsContained &&
+          mobileLayout.dateInputsShareRow,
+        `390px 移动端布局无溢出、日期框不越界且起止时间同排（${route.hash}）`,
       );
 
       if (process.env.E2E_SCREENSHOT_DIR) {

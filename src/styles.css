@@ -751,18 +751,29 @@ select:disabled {
 
   .form-stack {
     gap: var(--space-5);
-    padding: 18px;
+    padding: 16px 14px;
   }
 
   .time-grid {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-4);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
 
   input,
   select {
     min-height: 48px;
     font-size: 16px;
+  }
+
+  .time-grid input[type="datetime-local"] {
+    padding-inline: 5px;
+    font-size: clamp(10px, 3.2vw, 12.5px);
+    letter-spacing: -0.02em;
+  }
+
+  .time-grid input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+    padding: 0;
+    margin-inline-start: 0;
   }
 
   textarea {
