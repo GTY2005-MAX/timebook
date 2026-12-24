@@ -775,6 +775,18 @@ async function run() {
               style.justifyContent === 'center' &&
               input.scrollWidth <= input.clientWidth + 1;
           }),
+          habitPicksCompactAndMuted: (() => {
+            const activityInput = document.querySelector('#activity');
+            if (!activityInput) return true;
+            const inputStyle = getComputedStyle(activityInput);
+            return [...document.querySelectorAll('.habit-pick')].every((button) => {
+              const buttonStyle = getComputedStyle(button);
+              return button.getBoundingClientRect().height <= 34 &&
+                parseFloat(buttonStyle.fontSize) <= 12.5 &&
+                buttonStyle.backgroundColor !== inputStyle.backgroundColor &&
+                buttonStyle.color !== inputStyle.color;
+            });
+          })(),
         };
       })()`);
       check(
@@ -782,8 +794,9 @@ async function run() {
           mobileLayout.pageWidth <= mobileLayout.viewport &&
           mobileLayout.dateInputsContained &&
           mobileLayout.dateInputsShareRow &&
-          mobileLayout.dateInputsSizedAndCentered,
-        `390px 移动端布局正常，时间文字更大且在框内居中（${route.hash}）`,
+          mobileLayout.dateInputsSizedAndCentered &&
+          mobileLayout.habitPicksCompactAndMuted,
+        `390px 移动端布局正常，时间居中且快捷按钮更小更淡（${route.hash}）`,
       );
 
       if (process.env.E2E_SCREENSHOT_DIR) {

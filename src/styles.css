@@ -357,20 +357,20 @@ select:disabled {
 .habit-picks {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px;
   min-width: 0;
 }
 
 .habit-pick {
-  min-height: 36px;
+  min-height: 32px;
   max-width: 100%;
-  padding: 6px 12px;
-  border: 1px solid var(--color-line-strong);
+  padding: 4px 10px;
+  border: 1px solid var(--color-line);
   border-radius: 999px;
-  background: var(--color-surface);
-  color: var(--color-text-soft);
-  font-size: 13px;
-  font-weight: 640;
+  background: var(--color-surface-subtle);
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 600;
   line-height: 1.25;
   overflow-wrap: anywhere;
   transition: border-color 120ms ease, background-color 120ms ease,
@@ -378,12 +378,13 @@ select:disabled {
 }
 
 .habit-pick:hover {
-  border-color: #aeb7b1;
-  background: var(--color-surface-subtle);
+  border-color: #cfcfc8;
+  background: #efefeb;
+  color: var(--color-text-soft);
 }
 
 .habit-pick[aria-pressed="true"] {
-  border-color: var(--color-accent);
+  border-color: #b7ccc4;
   background: var(--color-accent-soft);
   color: var(--color-accent);
 }
@@ -723,12 +724,6 @@ select:disabled {
 
   .time-grid input[type="time"]::-webkit-calendar-picker-indicator {
     display: none;
-  }
-
-  .habit-pick {
-    min-height: 40px;
-    padding-inline: 14px;
-    font-size: 14px;
   }
 
   textarea {
