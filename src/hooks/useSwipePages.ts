@@ -4,7 +4,6 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 export const SWIPE_ROUTES = [
   '/',
-  '/habits',
   '/records',
   '/summary',
 ] as const;

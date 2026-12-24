@@ -4,7 +4,6 @@ import { NavLink } from 'react-router-dom';
 import { TimebookProvider } from './context';
 import { useSwipePages } from './hooks/useSwipePages';
 import DailySummaryPage from './pages/DailySummaryPage';
-import HabitsPage from './pages/HabitsPage';
 import RecordsPage from './pages/RecordsPage';
 import TimerPage from './pages/TimerPage';
 import {
@@ -81,14 +80,6 @@ export default function App() {
                 className={({ isActive }) =>
                   `site-nav__link${isActive ? ' is-active' : ''}`
                 }
-                to="/habits"
-              >
-                常做事项
-              </NavLink>
-              <NavLink
-                className={({ isActive }) =>
-                  `site-nav__link${isActive ? ' is-active' : ''}`
-                }
                 to="/records"
               >
                 记录
@@ -110,12 +101,9 @@ export default function App() {
               <TimerPage />
             </PagePanel>
             <PagePanel active={activeIndex === 1}>
-              <HabitsPage />
-            </PagePanel>
-            <PagePanel active={activeIndex === 2}>
               <RecordsPage />
             </PagePanel>
-            <PagePanel active={activeIndex === 3}>
+            <PagePanel active={activeIndex === 2}>
               <DailySummaryPage />
             </PagePanel>
           </div>

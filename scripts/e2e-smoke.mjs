@@ -282,6 +282,8 @@ async function run() {
       const navBounds = nav?.getBoundingClientRect();
       const brandBounds = brand?.getBoundingClientRect();
       const activeHeading = document.querySelector('.page-panel[data-active="true"] h1');
+      const addHabitButton = document.querySelector('.habit-add');
+      const addHabitPlus = addHabitButton?.querySelector('span');
       const rootStyle = getComputedStyle(document.documentElement);
       const readColor = (name) => {
         const value = rootStyle.getPropertyValue(name).trim().toLowerCase();
@@ -299,6 +301,13 @@ async function run() {
         manageHabitsLinkRemoved: ![...document.querySelectorAll('a')].some((link) => link.textContent?.trim() === '管理常做事项'),
         oldHabitHelperRemoved: !document.querySelector('#activity-help') && ![...document.querySelectorAll('a')].some((link) => link.textContent?.trim() === '添加常做事项'),
         emptyHabitPicks: document.querySelectorAll('.habit-pick').length === 0,
+        addHabitButton: {
+          ariaLabel: addHabitButton?.getAttribute('aria-label'),
+          text: addHabitButton?.textContent?.trim(),
+          borderStyle: addHabitButton ? getComputedStyle(addHabitButton).borderStyle : '',
+          borderWidth: addHabitButton ? getComputedStyle(addHabitButton).borderWidth : '',
+          plusFontWeight: addHabitPlus ? Number(getComputedStyle(addHabitPlus).fontWeight) : 0,
+        },
         adjustTimeHintRemoved: ![...document.querySelectorAll('p')].some((item) => item.textContent?.trim() === '结束时间可随时手动调整'),
         hash: location.hash,
         startType: start?.type,
@@ -425,9 +434,14 @@ async function run() {
         initial.manageHabitsLinkRemoved &&
         initial.oldHabitHelperRemoved &&
         initial.emptyHabitPicks &&
+        initial.addHabitButton.ariaLabel === '添加常做事项' &&
+        initial.addHabitButton.text === '+' &&
+        initial.addHabitButton.borderStyle === 'dashed' &&
+        parseFloat(initial.addHabitButton.borderWidth) >= 1 &&
+        initial.addHabitButton.plusFontWeight >= 700 &&
         initial.adjustTimeHintRemoved &&
         initial.pageScrollLocked,
-      '计时页文案精简且整个页面锁定在视口内',
+      '计时页文案精简、添加常做事项虚线加号按钮完整且页面锁定在视口内',
     );
     check(
       initial.hash === '#/' || initial.hash === '',
@@ -458,8 +472,8 @@ async function run() {
     );
     check(
       JSON.stringify(initial.nav) ===
-        JSON.stringify(['计时', '常做事项', '记录', '每日总结']),
-      '底部导航文案为计时、常做事项、记录、每日总结',
+        JSON.stringify(['计时', '记录', '每日总结']),
+      '底部导航仅保留计时、记录、每日总结三个入口',
     );
     check(
       initial.navFixed &&
@@ -508,95 +522,287 @@ async function run() {
       setter.call(input, '10:45');
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
+      const activity = document.querySelector('#activity');
+      const activitySetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+      activitySetter.call(activity, '正在填写的事项');
+      activity.dispatchEvent(new Event('input', { bubbles: true }));
+      activity.dispatchEvent(new Event('change', { bubbles: true }));
       location.hash = '#/habits';
     })()`);
     await waitFor(
-      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '常做事项'",
-      '未进入常做事项页',
+      "location.hash === '#/' && document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '时间记录'",
+      '旧常做事项地址未回到计时页',
     );
-    const habitsShell = await evaluate(`({
-      headingHidden: document.querySelector('.page-panel[data-active="true"] h1')?.classList.contains('sr-only'),
-      pageHeadingRemoved: !document.querySelector('.page-heading'),
-      newHabitLabelHidden: document.querySelector('label[for="new-habit"]')?.classList.contains('sr-only'),
-      sectionHeadingRemoved: !document.querySelector('.section-heading'),
-      backLinkRemoved: ![...document.querySelectorAll('a')].some((link) => link.textContent?.trim() === '返回计时'),
+    const oldHabitsRoute = await evaluate(`({
+      hash: location.hash,
+      oldPageAbsent: !document.querySelector('.habits-page') && !document.querySelector('#new-habit'),
+      navCount: document.querySelectorAll('.site-nav__link').length,
+      panelCount: document.querySelectorAll('.page-panel').length,
     })`);
     check(
-      habitsShell.headingHidden &&
-        habitsShell.pageHeadingRemoved &&
-        habitsShell.newHabitLabelHidden &&
-        habitsShell.sectionHeadingRemoved &&
-        habitsShell.backLinkRemoved,
-      '常做事项页删除页头、返回按钮、列表标题与新增标签的可见文案',
+      oldHabitsRoute.hash === '#/' &&
+        oldHabitsRoute.oldPageAbsent &&
+        oldHabitsRoute.navCount === 3 &&
+        oldHabitsRoute.panelCount === 3,
+      '常做事项页已从路由、页面面板和底部导航中移除，旧地址自动回退',
     );
 
-    async function addHabit(name) {
+    await evaluate("document.querySelector('.habit-add').click()");
+    await waitFor(
+      "Boolean(document.querySelector('.habit-sheet[role=\"dialog\"]'))",
+      '未弹出添加常做事项底部弹层',
+    );
+    const addSheet = await evaluate(`(() => {
+      const sheet = document.querySelector('.habit-sheet');
+      const input = sheet?.querySelector('input');
+      const bounds = sheet?.getBoundingClientRect();
+      return {
+        role: sheet?.getAttribute('role'),
+        modal: sheet?.getAttribute('aria-modal'),
+        title: sheet?.querySelector('h2')?.textContent?.trim(),
+        inputFocused: document.activeElement === input,
+        rootInert: document.querySelector('#root')?.inert === true,
+        anchoredBottom: Boolean(bounds) && Math.abs(bounds.bottom - window.innerHeight) <= 1,
+      };
+    })()`);
+    check(
+      addSheet.role === 'dialog' &&
+        addSheet.modal === 'true' &&
+        addSheet.title === '添加常做事项' &&
+        addSheet.inputFocused &&
+        addSheet.rootInert &&
+        addSheet.anchoredBottom,
+      '加号按钮打开可聚焦、锁定背景并贴底的添加常做事项弹层',
+    );
+
+    async function fillHabitName(name) {
       await evaluate(`(() => {
-        const input = document.querySelector('#new-habit');
+        const input = document.querySelector('.habit-sheet input');
         const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
         setter.call(input, ${JSON.stringify(name)});
         input.dispatchEvent(new Event('input', { bubbles: true }));
         input.dispatchEvent(new Event('change', { bubbles: true }));
-        document.querySelector('.add-habit').requestSubmit();
       })()`);
+    }
+
+    async function submitHabitName(name) {
+      await fillHabitName(name);
+      await evaluate("document.querySelector('.habit-sheet form').requestSubmit()");
       await delay(50);
     }
 
-    await addHabit('写周报');
-    await addHabit('阅读');
-    await addHabit('  写周报  ');
-    const habitsAfterAdd = await evaluate(`({
-      names: [...document.querySelectorAll('.habit-row__name')].map((node) => node.textContent?.trim()),
-      error: document.querySelector('#add-error')?.textContent?.trim(),
+    async function openAddHabitSheet() {
+      await evaluate("document.querySelector('.habit-add').click()");
+      await waitFor(
+        "Boolean(document.querySelector('.habit-sheet'))",
+        '未再次打开添加常做事项弹层',
+      );
+    }
+
+    await evaluate("document.querySelector('.habit-sheet form').requestSubmit()");
+    await delay(30);
+    const emptyHabitError = await evaluate(
+      "document.querySelector('.habit-sheet .form-error')?.textContent?.trim()",
+    );
+    check(emptyHabitError === '名称不能为空', '空名称不会新增常做事项并显示校验错误');
+
+    await submitHabitName('写周报');
+    await waitFor("!document.querySelector('.habit-sheet')", '新增后弹层未关闭');
+    const afterFirstAdd = await evaluate(`({
+      activity: document.querySelector('#activity')?.value,
+      focusedAdd: document.activeElement?.classList.contains('habit-add'),
+      names: [...document.querySelectorAll('.habit-pick')].map((item) => item.textContent?.trim()),
     })`);
     check(
-      JSON.stringify(habitsAfterAdd.names) ===
-        JSON.stringify(['写周报', '阅读']),
-      '常做事项支持新增且按名称去重',
+      afterFirstAdd.activity === '正在填写的事项' &&
+        afterFirstAdd.names[0] === '写周报' &&
+        afterFirstAdd.focusedAdd,
+      '新增第一项后不修改当前输入文字，并将焦点还给打开弹层的加号按钮',
     );
-    check(habitsAfterAdd.error === '已有同名事项', '重复常做事项显示校验错误');
 
-    await evaluate(`(() => {
-      const row = [...document.querySelectorAll('.habit-row')].find((item) =>
-        item.querySelector('.habit-row__name')?.textContent?.trim() === '阅读'
+    await openAddHabitSheet();
+    await submitHabitName('阅读');
+    await waitFor("!document.querySelector('.habit-sheet')", '第二项新增后弹层未关闭');
+    await openAddHabitSheet();
+    await submitHabitName('  写周报  ');
+    const duplicateHabitError = await evaluate(`({
+      error: document.querySelector('.habit-sheet .form-error')?.textContent?.trim(),
+      inputInvalid: document.querySelector('.habit-sheet input')?.getAttribute('aria-invalid'),
+    })`);
+    check(
+      duplicateHabitError.error === '已有同名事项' &&
+        duplicateHabitError.inputInvalid === 'true',
+      '新增常做事项忽略首尾空白并按名称去重',
+    );
+    await evaluate(`[...document.querySelectorAll('.habit-sheet button')]
+      .find((button) => button.textContent?.trim() === '取消').click()`);
+    await waitFor("!document.querySelector('.habit-sheet')", '取消后弹层未关闭');
+
+    const habitsAfterAdd = await evaluate(`(() => {
+      const buttons = [...document.querySelectorAll('.habit-picks > button')];
+      return {
+        names: buttons.slice(0, -1).map((node) => node.textContent?.trim()),
+        lastIsAdd: buttons.at(-1)?.classList.contains('habit-add'),
+        addLabel: buttons.at(-1)?.getAttribute('aria-label'),
+        activity: document.querySelector('#activity')?.value,
+      };
+    })()`);
+    check(
+      JSON.stringify(habitsAfterAdd.names) ===
+        JSON.stringify(['写周报', '阅读']) &&
+        habitsAfterAdd.lastIsAdd &&
+        habitsAfterAdd.addLabel === '添加常做事项' &&
+        habitsAfterAdd.activity === '正在填写的事项',
+      '新增事项按保存顺序显示，虚线加号按钮始终位于所有快捷按钮之后',
+    );
+
+    async function longPressHabit(name, pointerType = 'touch') {
+      await evaluate(`(() => {
+        const button = [...document.querySelectorAll('.habit-pick')]
+          .find((item) => item.textContent?.trim() === ${JSON.stringify(name)});
+        const init = {
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+          pointerId: 29,
+          pointerType: ${JSON.stringify(pointerType)},
+          isPrimary: true,
+          clientX: 60,
+          clientY: 80,
+          button: 0,
+          buttons: 1,
+        };
+        button.dispatchEvent(new PointerEvent('pointerdown', init));
+      })()`);
+      await delay(560);
+      await waitFor(
+        "Boolean(document.querySelector('.habit-sheet'))",
+        '长按常做事项后未弹出管理弹层',
       );
-      [...row.querySelectorAll('button')].find((button) => button.textContent.trim() === '编辑').click();
+      await evaluate(`(() => {
+        const button = [...document.querySelectorAll('.habit-pick')]
+          .find((item) => item.textContent?.trim() === ${JSON.stringify(name)});
+        button.dispatchEvent(new PointerEvent('pointerup', {
+          bubbles: true,
+          composed: true,
+          pointerId: 29,
+          pointerType: ${JSON.stringify(pointerType)},
+          isPrimary: true,
+          clientX: 60,
+          clientY: 80,
+          button: 0,
+          buttons: 0,
+        }));
+      })()`);
+      await delay(20);
+    }
+
+    await longPressHabit('阅读');
+    const manageSheet = await evaluate(`(() => {
+      const sheet = document.querySelector('.habit-sheet');
+      const button = [...document.querySelectorAll('.habit-pick')]
+        .find((item) => item.textContent?.trim() === '阅读');
+      return {
+        title: sheet?.querySelector('h2')?.textContent?.trim(),
+        actions: [...sheet.querySelectorAll('button')]
+          .map((item) => item.textContent?.trim())
+          .filter((text) => text && text !== '×'),
+        focusedEdit: document.activeElement?.textContent?.trim() === '编辑',
+        pressed: button?.getAttribute('aria-pressed'),
+        activity: document.querySelector('#activity')?.value,
+      };
     })()`);
-    await delay(40);
-    await evaluate(`(() => {
-      const input = document.querySelector('.habit-edit input');
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-      setter.call(input, '阅读资料');
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-      document.querySelector('.habit-edit').requestSubmit();
-    })()`);
-    await delay(50);
-    const editedNames = await evaluate(
-      "[...document.querySelectorAll('.habit-row__name')].map((node) => node.textContent?.trim())",
+    check(
+      manageSheet.title === '阅读' &&
+        JSON.stringify(manageSheet.actions) ===
+          JSON.stringify(['编辑', '删除', '取消']) &&
+        manageSheet.focusedEdit &&
+        manageSheet.pressed === 'false' &&
+        manageSheet.activity === '正在填写的事项',
+      '触摸长按已有事项只打开编辑删除弹层，不会误选或修改当前输入',
+    );
+
+    await evaluate(`[...document.querySelectorAll('.habit-sheet button')]
+      .find((button) => button.textContent?.trim() === '编辑').click()`);
+    await waitFor(
+      "document.querySelector('.habit-sheet h2')?.textContent?.trim() === '编辑常做事项'",
+      '未进入常做事项编辑状态',
+    );
+    await submitHabitName('   ');
+    const editEmptyError = await evaluate(
+      "document.querySelector('.habit-sheet .form-error')?.textContent?.trim()",
+    );
+    await submitHabitName(' 写周报 ');
+    const editDuplicateError = await evaluate(
+      "document.querySelector('.habit-sheet .form-error')?.textContent?.trim()",
+    );
+    await submitHabitName('阅读资料');
+    await waitFor("!document.querySelector('.habit-sheet')", '编辑保存后弹层未关闭');
+    const editedHabits = await evaluate(`({
+      names: [...document.querySelectorAll('.habit-pick')].map((node) => node.textContent?.trim()),
+      activity: document.querySelector('#activity')?.value,
+    })`);
+    check(
+      editEmptyError === '名称不能为空' &&
+        editDuplicateError === '已有同名事项',
+      '编辑常做事项会拦截空名称和重名名称',
     );
     check(
-      JSON.stringify(editedNames) === JSON.stringify(['写周报', '阅读资料']),
-      '常做事项支持编辑名称',
+      JSON.stringify(editedHabits.names) ===
+        JSON.stringify(['写周报', '阅读资料']) &&
+        editedHabits.activity === '正在填写的事项',
+      '编辑常做事项名称后不修改当前事项输入文字',
     );
 
-    await evaluate("location.hash = '#/'");
-    await waitFor(
-      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '时间记录'",
-      '未返回计时页',
+    await longPressHabit('写周报', 'mouse');
+    await evaluate("document.querySelector('.habit-sheet__close').click()");
+    await waitFor("!document.querySelector('.habit-sheet')", '关闭管理弹层失败');
+    const mouseLongPress = await evaluate(
+      "document.activeElement?.textContent?.trim() === '写周报'",
     );
+    check(mouseLongPress, '鼠标长按同样可管理常做事项，关闭后焦点返回原按钮');
+
+    await evaluate(`(() => {
+      const button = [...document.querySelectorAll('.habit-pick')]
+        .find((item) => item.textContent?.trim() === '写周报');
+      button.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'F10',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }));
+    })()`);
+    await waitFor(
+      "Boolean(document.querySelector('.habit-sheet'))",
+      '键盘上下文菜单未打开常做事项管理弹层',
+    );
+    const keyboardSheetOpen = await evaluate(
+      "document.querySelector('.habit-sheet h2')?.textContent?.trim() === '写周报'",
+    );
+    await evaluate(`(() => {
+      const buttons = [...document.querySelectorAll('.habit-sheet button')];
+      buttons.at(-1).click();
+    })()`);
+    await waitFor("!document.querySelector('.habit-sheet')", '键盘打开的管理弹层未关闭');
+    check(keyboardSheetOpen, 'Shift+F10 可打开同一常做事项管理弹层');
+
     const timerWithHabits = await evaluate(`(() => {
       const input = document.querySelector('#activity');
       return {
         tag: input?.tagName,
-        buttons: [...document.querySelectorAll('.habit-pick')].map((item) => item.textContent?.trim()),
+        buttons: [...document.querySelectorAll('.habit-picks > button')].map((item) => ({
+          name: item.textContent?.trim(),
+          add: item.classList.contains('habit-add'),
+        })),
       };
     })()`);
     check(
       timerWithHabits.tag === 'TEXTAREA' &&
-        JSON.stringify(timerWithHabits.buttons) ===
-          JSON.stringify(['写周报', '阅读资料']),
-      '新增常做事项后显示为可点击的快捷按钮',
+        timerWithHabits.buttons.length === 3 &&
+        timerWithHabits.buttons[0].name === '写周报' &&
+        timerWithHabits.buttons[1].name === '阅读资料' &&
+        timerWithHabits.buttons[2].add,
+      '新增和编辑后的事项继续以快捷按钮显示，加号位于末尾',
     );
     const timerOrder = await evaluate(`(() => {
       const selectors = [
@@ -740,29 +946,65 @@ async function run() {
       '记录写入时自动补上当天年月日、时分与时长',
     );
 
-    await evaluate("location.hash = '#/habits'");
-    await waitFor(
-      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '常做事项'",
-      '未进入常做事项页进行删除',
-    );
     await evaluate(`(() => {
-      const row = [...document.querySelectorAll('.habit-row')].find((item) =>
-        item.querySelector('.habit-row__name')?.textContent?.trim() === '写周报'
-      );
-      [...row.querySelectorAll('button')].find((button) => button.textContent.trim() === '删除').click();
+      const activity = document.querySelector('#activity');
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+      setter.call(activity, '写周报（临时补充）');
+      activity.dispatchEvent(new Event('input', { bubbles: true }));
+      activity.dispatchEvent(new Event('change', { bubbles: true }));
     })()`);
-    await delay(80);
+    const dialogCountBeforeHabitDelete = dialogs.length;
+    await longPressHabit('写周报');
+    await evaluate(`[...document.querySelectorAll('.habit-sheet button')]
+      .find((button) => button.textContent?.trim() === '删除').click()`);
+    await waitFor(
+      "document.querySelector('.habit-sheet h2')?.textContent?.trim() === '删除常做事项？'",
+      '未进入删除常做事项确认状态',
+    );
+    const deletePrompt = await evaluate(`({
+      copy: document.querySelector('.habit-sheet__copy')?.textContent?.replace(/\\s+/g, ' ').trim(),
+      confirm: [...document.querySelectorAll('.habit-sheet button')]
+        .some((button) => button.textContent?.trim() === '确认删除'),
+    })`);
+    await evaluate(`[...document.querySelectorAll('.habit-sheet button')]
+      .find((button) => button.textContent?.trim() === '取消').click()`);
+    await delay(40);
+    const afterDeleteCancel = await evaluate(`({
+      title: document.querySelector('.habit-sheet h2')?.textContent?.trim(),
+      stored: JSON.parse(localStorage.getItem('timebook.habits.v1') || '[]').length,
+    })`);
+    check(
+      deletePrompt.copy?.includes('确定删除“写周报”吗？已有记录不会受影响。') &&
+        deletePrompt.confirm &&
+        afterDeleteCancel.title === '写周报' &&
+        afterDeleteCancel.stored === 2 &&
+        dialogs.length === dialogCountBeforeHabitDelete,
+      '删除常做事项需在弹层内二次确认，取消后不会删除或触发浏览器对话框',
+    );
+
+    await evaluate(`[...document.querySelectorAll('.habit-sheet button')]
+      .find((button) => button.textContent?.trim() === '删除').click()`);
+    await waitFor(
+      "document.querySelector('.habit-sheet h2')?.textContent?.trim() === '删除常做事项？'",
+      '未再次进入删除确认状态',
+    );
+    await evaluate(`[...document.querySelectorAll('.habit-sheet button')]
+      .find((button) => button.textContent?.trim() === '确认删除').click()`);
+    await waitFor("!document.querySelector('.habit-sheet')", '确认删除后弹层未关闭');
     const afterHabitDelete = await evaluate(`({
       habits: JSON.parse(localStorage.getItem('timebook.habits.v1') || '[]').map((item) => item.name),
       records: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]'),
+      activity: document.querySelector('#activity')?.value,
+      focusedClass: document.activeElement?.className,
     })`);
     check(
-      dialogs.some((message) => message.includes('确定删除常做事项')),
-      '删除常做事项前触发确认对话框',
+      !afterHabitDelete.habits.includes('写周报') &&
+        afterHabitDelete.activity === '写周报（临时补充）' &&
+        String(afterHabitDelete.focusedClass).includes('habit-add'),
+      '确认删除后只移除常做事项，当前输入文字保留且焦点回到加号按钮',
     );
     check(
-      !afterHabitDelete.habits.includes('写周报') &&
-        afterHabitDelete.records[0]?.activity === '写周报（临时补充）',
+      afterHabitDelete.records[0]?.activity === '写周报（临时补充）',
       '删除常做事项不会破坏已有记录',
     );
 
@@ -922,7 +1164,6 @@ async function run() {
     });
     const mobileRoutes = [
       { hash: '#/', name: 'timer' },
-      { hash: '#/habits', name: 'habits' },
       { hash: '#/records', name: 'records' },
       { hash: '#/summary', name: 'summary' },
     ];
@@ -1070,8 +1311,8 @@ async function run() {
     );
     check(
       summaryToRecords.dragging &&
-        Math.abs(summaryToRecords.panelLefts[3] - 120) <= 2 &&
-        Math.abs(summaryToRecords.panelLefts[2] + summaryToRecords.viewport - 120) <= 2 &&
+        Math.abs(summaryToRecords.panelLefts[2] - 120) <= 2 &&
+        Math.abs(summaryToRecords.panelLefts[1] + summaryToRecords.viewport - 120) <= 2 &&
         summaryToRecords.hash === '#/summary',
       '每日总结页手指从左往右滑时，记录页从左侧跟手进入',
     );
@@ -1080,38 +1321,21 @@ async function run() {
       '松手后从每日总结页返回到记录页',
     );
 
-    const recordToHabits = await swipe(120);
-    await waitFor(
-      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '常做事项'",
-      '记录页手指从左往右滑未返回常做事项页',
-    );
-    check(
-      recordToHabits.dragging &&
-        Math.abs(recordToHabits.panelLefts[2] - 120) <= 2 &&
-        Math.abs(recordToHabits.panelLefts[1] + recordToHabits.viewport - 120) <= 2 &&
-        recordToHabits.hash === '#/records',
-      '记录页手指从左往右滑时，当前页跟手右移且常做事项从左侧进入',
-    );
-    check(
-      (await evaluate('location.hash')) === '#/habits',
-      '松手后从记录页返回到常做事项页',
-    );
-
-    const habitsToTimer = await swipe(120);
+    const recordsToTimer = await swipe(120);
     await waitFor(
       "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '时间记录'",
-      '常做事项页手指从左往右滑未返回计时页',
+      '记录页手指从左往右滑未返回计时页',
     );
     check(
-      habitsToTimer.dragging &&
-        Math.abs(habitsToTimer.panelLefts[1] - 120) <= 2 &&
-        Math.abs(habitsToTimer.panelLefts[0] + habitsToTimer.viewport - 120) <= 2 &&
-        habitsToTimer.hash === '#/habits',
-      '常做事项页手指从左往右滑时，计时页从左侧跟手进入',
+      recordsToTimer.dragging &&
+        Math.abs(recordsToTimer.panelLefts[1] - 120) <= 2 &&
+        Math.abs(recordsToTimer.panelLefts[0] + recordsToTimer.viewport - 120) <= 2 &&
+        recordsToTimer.hash === '#/records',
+      '记录页手指从左往右滑时，当前页跟手右移且计时页从左侧进入',
     );
     check(
       (await evaluate('location.hash')) === '#/',
-      '松手后从常做事项页返回到计时页',
+      '松手后从记录页返回到计时页',
     );
 
     const timerLeftToRightBoundary = await swipe(120);
@@ -1121,38 +1345,21 @@ async function run() {
       '计时页继续从左往右滑有阻尼并回弹，不会越界',
     );
 
-    const shortTimerToHabits = await swipe(-50);
-    await waitFor(
-      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '常做事项'",
-      '计时页短距离快速从右往左滑未进入常做事项页',
-    );
-    check(
-      shortTimerToHabits.dragging &&
-        Math.abs(shortTimerToHabits.panelLefts[0] + 50) <= 2 &&
-        Math.abs(shortTimerToHabits.panelLefts[1] - (shortTimerToHabits.viewport - 50)) <= 2 &&
-        shortTimerToHabits.hash === '#/',
-      '计时页手指从右往左滑时，当前页跟手左移且常做事项从右侧进入',
-    );
-    check(
-      (await evaluate('location.hash')) === '#/habits',
-      '短距离快速滑动也能可靠进入常做事项页',
-    );
-
-    const habitsToRecords = await swipe(-120);
+    const shortTimerToRecords = await swipe(-50);
     await waitFor(
       "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '全部记录'",
-      '常做事项页手指从右往左滑未进入记录页',
+      '计时页短距离快速从右往左滑未进入记录页',
     );
     check(
-      habitsToRecords.dragging &&
-        Math.abs(habitsToRecords.panelLefts[1] + 120) <= 2 &&
-        Math.abs(habitsToRecords.panelLefts[2] - (habitsToRecords.viewport - 120)) <= 2 &&
-        habitsToRecords.hash === '#/habits',
-      '常做事项页手指从右往左滑时，记录页从右侧跟手进入',
+      shortTimerToRecords.dragging &&
+        Math.abs(shortTimerToRecords.panelLefts[0] + 50) <= 2 &&
+        Math.abs(shortTimerToRecords.panelLefts[1] - (shortTimerToRecords.viewport - 50)) <= 2 &&
+        shortTimerToRecords.hash === '#/',
+      '计时页手指从右往左滑时，当前页跟手左移且记录页从右侧进入',
     );
     check(
       (await evaluate('location.hash')) === '#/records',
-      '松手后从常做事项页进入记录页',
+      '短距离快速滑动也能可靠进入记录页',
     );
 
     const recordsToSummary = await swipe(-120);
@@ -1162,8 +1369,8 @@ async function run() {
     );
     check(
       recordsToSummary.dragging &&
-        Math.abs(recordsToSummary.panelLefts[2] + 120) <= 2 &&
-        Math.abs(recordsToSummary.panelLefts[3] - (recordsToSummary.viewport - 120)) <= 2 &&
+        Math.abs(recordsToSummary.panelLefts[1] + 120) <= 2 &&
+        Math.abs(recordsToSummary.panelLefts[2] - (recordsToSummary.viewport - 120)) <= 2 &&
         recordsToSummary.hash === '#/records',
       '记录页手指从右往左滑时，每日总结从右侧跟手进入',
     );
@@ -1199,24 +1406,37 @@ async function run() {
 
     await swipe(120);
     await waitFor(
-      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '常做事项'",
-      '记录页从左往右滑未返回常做事项页',
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '时间记录'",
+      '记录页从左往右滑未返回计时页',
+    );
+    const textareaToRecords = await swipe(-90, 0, '#detail');
+    await waitFor(
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '全部记录'",
+      '从文本框开始的右向左滑动未进入记录页',
+    );
+    check(
+      textareaToRecords.dragging &&
+        textareaToRecords.hash === '#/' &&
+        (await evaluate('location.hash')) === '#/records',
+      '从文本框开始的横向滑动也能跟手切换，不会出现无响应',
     );
     await swipe(120);
     await waitFor(
       "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '时间记录'",
-      '常做事项页从左往右滑未返回计时页',
+      '记录页未返回计时页以测试快捷按钮滑动',
     );
-    const textareaToHabits = await swipe(-90, 0, '#detail');
+    const habitToRecords = await swipe(-90, 0, '.habit-pick');
     await waitFor(
-      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '常做事项'",
-      '从文本框开始的右向左滑动未进入常做事项页',
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '全部记录'",
+      '从常做事项按钮开始的右向左滑动未进入记录页',
     );
+    const noSheetAfterHabitSwipe = await evaluate("!document.querySelector('.habit-sheet')");
     check(
-      textareaToHabits.dragging &&
-        textareaToHabits.hash === '#/' &&
-        (await evaluate('location.hash')) === '#/habits',
-      '从文本框开始的横向滑动也能跟手切换，不会出现无响应',
+      habitToRecords.dragging &&
+        habitToRecords.hash === '#/' &&
+        (await evaluate('location.hash')) === '#/records' &&
+        noSheetAfterHabitSwipe,
+      '从常做事项按钮开始的横向滑动会取消长按并正常切页，不误弹管理界面',
     );
 
     await page.send('Emulation.setDeviceMetricsOverride', {
@@ -1319,27 +1539,32 @@ async function run() {
       localStorage.setItem('timebook.records.v1', JSON.stringify(records));
     })()`);
     await reload();
-    await evaluate("location.hash = '#/habits'");
+    await evaluate("location.hash = '#/'");
     await delay(340);
-    const habitsScroll = await evaluate(`(() => {
-      const box = document.querySelector('.habit-scroll-box');
+    const manyHabitsLayout = await evaluate(`(() => {
+      const box = document.querySelector('.timer-page');
       const style = getComputedStyle(box);
       box.scrollTop = 80;
+      const pickButtons = [...document.querySelectorAll('.habit-picks > button')];
       return {
         overflowY: style.overflowY,
         scrollHeight: box.scrollHeight,
         clientHeight: box.clientHeight,
         scrollTop: box.scrollTop,
+        pickCount: pickButtons.length,
+        lastIsAdd: pickButtons.at(-1)?.classList.contains('habit-add'),
         pageScrollLocked: document.documentElement.scrollHeight <= window.innerHeight &&
           document.body.scrollHeight <= window.innerHeight,
       };
     })()`);
     check(
-      habitsScroll.overflowY === 'auto' &&
-        habitsScroll.scrollHeight > habitsScroll.clientHeight &&
-        habitsScroll.scrollTop > 0 &&
-        habitsScroll.pageScrollLocked,
-      '常做事项只能在固定的大框内部上下滚动',
+      manyHabitsLayout.overflowY === 'auto' &&
+        manyHabitsLayout.scrollHeight > manyHabitsLayout.clientHeight &&
+        manyHabitsLayout.scrollTop > 0 &&
+        manyHabitsLayout.pickCount === 25 &&
+        manyHabitsLayout.lastIsAdd &&
+        manyHabitsLayout.pageScrollLocked,
+      '大量常做事项时仅在计时页内部滚动，虚线加号仍排在全部快捷按钮之后',
     );
 
     await evaluate("location.hash = '#/records'");
