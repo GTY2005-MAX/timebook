@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { TimebookProvider } from './context';
 import { useSwipePages } from './hooks/useSwipePages';
+import DailySummaryPage from './pages/DailySummaryPage';
 import HabitsPage from './pages/HabitsPage';
 import RecordsPage from './pages/RecordsPage';
 import TimerPage from './pages/TimerPage';
@@ -92,6 +93,14 @@ export default function App() {
               >
                 记录
               </NavLink>
+              <NavLink
+                className={({ isActive }) =>
+                  `site-nav__link${isActive ? ' is-active' : ''}`
+                }
+                to="/summary"
+              >
+                每日总结
+              </NavLink>
           </div>
         </nav>
 
@@ -105,6 +114,9 @@ export default function App() {
             </PagePanel>
             <PagePanel active={activeIndex === 2}>
               <RecordsPage />
+            </PagePanel>
+            <PagePanel active={activeIndex === 3}>
+              <DailySummaryPage />
             </PagePanel>
           </div>
         </main>

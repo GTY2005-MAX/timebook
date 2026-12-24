@@ -2,7 +2,12 @@ import { useEffect, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
-export const SWIPE_ROUTES = ['/', '/habits', '/records'] as const;
+export const SWIPE_ROUTES = [
+  '/',
+  '/habits',
+  '/records',
+  '/summary',
+] as const;
 
 const IGNORE_SELECTOR = '[data-swipe-ignore]';
 const AXIS_LOCK_DISTANCE = 6;

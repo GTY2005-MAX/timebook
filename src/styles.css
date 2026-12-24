@@ -155,7 +155,7 @@ p {
 
 .site-nav__inner {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   width: min(100%, 520px);
   margin: 0 auto;
@@ -593,7 +593,8 @@ select:disabled {
 }
 
 .habit-scroll-box,
-.records-scroll-box {
+.records-scroll-box,
+.summary-scroll-box {
   min-height: 180px;
 }
 
@@ -678,7 +679,8 @@ select:disabled {
 }
 
 .habit-scroll-box > .empty-state,
-.records-scroll-box > .empty-state {
+.records-scroll-box > .empty-state,
+.summary-scroll-box > .empty-state {
   min-height: 100%;
   border: 0;
   border-radius: inherit;
@@ -719,7 +721,8 @@ select:disabled {
   padding: var(--space-3);
 }
 
-.records-scroll-box {
+.records-scroll-box,
+.summary-scroll-box {
   background: var(--color-surface-subtle);
 }
 
@@ -796,6 +799,153 @@ select:disabled {
   padding-top: 12px;
   margin-top: 16px;
   border-top: 1px solid var(--color-line);
+}
+
+.daily-list {
+  display: grid;
+  gap: 10px;
+  padding: var(--space-3);
+}
+
+.daily-group {
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+
+.daily-toggle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 10px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 58px;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  text-align: left;
+}
+
+.daily-toggle:hover {
+  background: var(--color-surface-subtle);
+}
+
+.daily-toggle:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -3px;
+}
+
+.daily-group.is-expanded .daily-toggle {
+  background: var(--color-accent-soft);
+}
+
+.daily-toggle__date {
+  font-size: 15px;
+  font-weight: 680;
+}
+
+.daily-toggle__meta {
+  color: var(--color-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.daily-toggle__chevron {
+  width: 8px;
+  height: 8px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  color: var(--color-muted);
+  transform: rotate(45deg);
+  transition: transform 160ms ease;
+}
+
+.daily-group.is-expanded .daily-toggle__chevron {
+  transform: rotate(225deg);
+}
+
+.daily-panel {
+  padding: 0 14px 14px;
+  border-top: 1px solid var(--color-line);
+}
+
+.daily-panel__date {
+  margin: 14px 0 10px;
+  font-size: 17px;
+  font-weight: 720;
+  line-height: 1.35;
+}
+
+.daily-table-wrap {
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-sm);
+}
+
+.daily-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.daily-table th {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-surface-subtle);
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 680;
+  text-align: left;
+}
+
+.daily-table th:first-child,
+.daily-table td:first-child {
+  width: 96px;
+}
+
+.daily-table td {
+  padding: 11px 10px;
+  border-bottom: 1px solid var(--color-line);
+  vertical-align: top;
+}
+
+.daily-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.daily-table__time {
+  color: var(--color-text-soft);
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.daily-table__content {
+  overflow-wrap: anywhere;
+}
+
+.daily-table__activity {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 680;
+  line-height: 1.5;
+}
+
+.daily-table__detail {
+  margin: 4px 0 0;
+  color: var(--color-muted);
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.daily-table__detail.is-empty {
+  color: #9a9187;
 }
 
 @media (max-width: 600px) {
@@ -928,6 +1078,29 @@ select:disabled {
   .record-card {
     padding: 18px;
   }
+
+  .daily-list {
+    gap: 8px;
+    padding: var(--space-2);
+  }
+
+  .daily-toggle {
+    padding: 11px 12px;
+  }
+
+  .daily-panel {
+    padding: 0 10px 10px;
+  }
+
+  .daily-table th,
+  .daily-table td {
+    padding: 9px 8px;
+  }
+
+  .daily-table th:first-child,
+  .daily-table td:first-child {
+    width: 88px;
+  }
 }
 
 @media (max-height: 760px) {
@@ -937,7 +1110,8 @@ select:disabled {
   }
 
   .habit-scroll-box,
-  .records-scroll-box {
+  .records-scroll-box,
+  .summary-scroll-box {
     min-height: 0;
   }
 

@@ -16,7 +16,8 @@
 - “做了什么事情”支持自由输入、自动换行，也可点击常做事项按钮快速填充
 - 管理常做事项：新增、重命名、去重和确认删除
 - 按开始时间倒序查看全部记录，支持确认删除
-- 页面固定在视口内，常做事项与记录分别在独立的大框中上下滚动
+- 每日总结按日期生成手风琴按钮，展开后以两列表格查看当天时间线与具体做法
+- 页面固定在视口内，常做事项、记录与每日总结分别在独立的大框中上下滚动
 - 支持横向跟手滑动切换页面，并保护输入区点击和纵向滚动
 - 导出全部记录为 Markdown、Text 或可离线打开的独立 HTML 文件
 - 移动端优先的响应式界面，桌面端内容居中，最大阅读宽度约 760px
@@ -142,6 +143,7 @@ src/
     TimerPage.tsx    # /
     HabitsPage.tsx   # /habits
     RecordsPage.tsx  # /records
+    DailySummaryPage.tsx  # /summary
   App.tsx            # 导航、HashRouter 页面
   styles.css         # 响应式视觉样式与设计变量
 scripts/
@@ -153,5 +155,5 @@ scripts/
 1. `npm ci` 成功。
 2. `npm run typecheck` 成功。
 3. `npm run build` 成功并生成 `dist/index.html`。
-4. 把 `dist/` 部署到任一静态托管平台后，用 HTTPS 公网地址打开 `/#/`、`/#/habits`、`/#/records`。
+4. 用 HTTPS 公网地址打开 `/#/`、`/#/habits`、`/#/records`、`/#/summary`。
 5. 手机切到蜂窝网络访问同一公网地址，新增事项、记录并测试一次导出。

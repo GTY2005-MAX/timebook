@@ -458,8 +458,8 @@ async function run() {
     );
     check(
       JSON.stringify(initial.nav) ===
-        JSON.stringify(['计时', '常做事项', '记录']),
-      '底部导航文案为计时、常做事项、记录',
+        JSON.stringify(['计时', '常做事项', '记录', '每日总结']),
+      '底部导航文案为计时、常做事项、记录、每日总结',
     );
     check(
       initial.navFixed &&
@@ -698,6 +698,7 @@ async function run() {
         detail: document.querySelector('#detail')?.value,
         start: document.querySelector('#start-time')?.value,
         end: document.querySelector('#end-time')?.value,
+        summaryButtons: document.querySelectorAll('.daily-toggle').length,
         stored,
       };
     })()`);
@@ -712,8 +713,9 @@ async function run() {
       afterRecord.activity === '' &&
         afterRecord.detail === '' &&
         /^\d{2}:\d{2}$/.test(afterRecord.start) &&
-        afterRecord.start === afterRecord.end,
-      '保存后表单重置为当前时分并清空事项与具体做法',
+        afterRecord.start === afterRecord.end &&
+        afterRecord.summaryButtons === 1,
+      '保存后表单重置且每日总结立即生成当天按钮',
     );
     const storedRecord = afterRecord.stored[0];
     const createdAt = storedRecord
@@ -900,12 +902,16 @@ async function run() {
     const afterRecordDelete = await evaluate(`({
       stored: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]').length,
       empty: document.querySelector('.empty-state p')?.textContent?.trim(),
+      summaryButtons: document.querySelectorAll('.daily-toggle').length,
+      summaryEmpty: document.querySelector('.summary-scroll-box .empty-state p')?.textContent?.trim(),
     })`);
     check(
       dialogs.some((message) => message.includes('确定删除')) &&
         afterRecordDelete.stored === 0 &&
-        afterRecordDelete.empty === '还没有记录',
-      '删除记录前确认，删除后显示“还没有记录”空状态',
+        afterRecordDelete.empty === '还没有记录' &&
+        afterRecordDelete.summaryButtons === 0 &&
+        afterRecordDelete.summaryEmpty === '还没有记录',
+      '删除记录后记录页与每日总结同步回到空状态',
     );
 
     await page.send('Emulation.setDeviceMetricsOverride', {
@@ -918,6 +924,7 @@ async function run() {
       { hash: '#/', name: 'timer' },
       { hash: '#/habits', name: 'habits' },
       { hash: '#/records', name: 'records' },
+      { hash: '#/summary', name: 'summary' },
     ];
     for (const route of mobileRoutes) {
       await evaluate(`location.hash = ${JSON.stringify(route.hash)}`);
@@ -1056,6 +1063,23 @@ async function run() {
       return observed;
     }
 
+    const summaryToRecords = await swipe(120);
+    await waitFor(
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '全部记录'",
+      '每日总结页手指从左往右滑未返回记录页',
+    );
+    check(
+      summaryToRecords.dragging &&
+        Math.abs(summaryToRecords.panelLefts[3] - 120) <= 2 &&
+        Math.abs(summaryToRecords.panelLefts[2] + summaryToRecords.viewport - 120) <= 2 &&
+        summaryToRecords.hash === '#/summary',
+      '每日总结页手指从左往右滑时，记录页从左侧跟手进入',
+    );
+    check(
+      (await evaluate('location.hash')) === '#/records',
+      '松手后从每日总结页返回到记录页',
+    );
+
     const recordToHabits = await swipe(120);
     await waitFor(
       "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '常做事项'",
@@ -1131,31 +1155,53 @@ async function run() {
       '松手后从常做事项页进入记录页',
     );
 
-    const recordsBoundary = await swipe(-120);
+    const recordsToSummary = await swipe(-120);
+    await waitFor(
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '每日总结'",
+      '记录页手指从右往左滑未进入每日总结页',
+    );
     check(
-      (await evaluate('location.hash')) === '#/records' &&
-        recordsBoundary.dragging,
-      '记录页继续从右往左滑有阻尼并回弹，不会越界',
+      recordsToSummary.dragging &&
+        Math.abs(recordsToSummary.panelLefts[2] + 120) <= 2 &&
+        Math.abs(recordsToSummary.panelLefts[3] - (recordsToSummary.viewport - 120)) <= 2 &&
+        recordsToSummary.hash === '#/records',
+      '记录页手指从右往左滑时，每日总结从右侧跟手进入',
+    );
+    check(
+      (await evaluate('location.hash')) === '#/summary',
+      '松手后从记录页进入每日总结页',
     );
 
-    const shortRecordToHabits = await swipe(50);
+    const summaryBoundary = await swipe(-120);
+    check(
+      (await evaluate('location.hash')) === '#/summary' &&
+        summaryBoundary.dragging,
+      '每日总结页继续从右往左滑有阻尼并回弹，不会越界',
+    );
+
+    const shortSummaryToRecords = await swipe(50);
     await waitFor(
-      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '常做事项'",
-      '记录页短距离快速从左往右滑未返回常做事项页',
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '全部记录'",
+      '每日总结页短距离快速从左往右滑未返回记录页',
     );
     check(
-      shortRecordToHabits.dragging &&
-        (await evaluate('location.hash')) === '#/habits',
+      shortSummaryToRecords.dragging &&
+        (await evaluate('location.hash')) === '#/records',
       '短距离快速返回同样能够可靠触发',
     );
 
     const verticalGesture = await swipe(-15, -120);
     check(
-      (await evaluate('location.hash')) === '#/habits' &&
+      (await evaluate('location.hash')) === '#/records' &&
         !verticalGesture.dragging,
       '主要方向为上下滚动时不会误触页面切换',
     );
 
+    await swipe(120);
+    await waitFor(
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '常做事项'",
+      '记录页从左往右滑未返回常做事项页',
+    );
     await swipe(120);
     await waitFor(
       "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '时间记录'",
@@ -1227,21 +1273,48 @@ async function run() {
     );
 
     await evaluate(`(() => {
-      const stamp = '2026-12-24';
+      const dates = [
+        '2026-12-19',
+        '2026-12-20',
+        '2026-12-21',
+        '2026-12-22',
+        '2026-12-23',
+        '2026-12-24',
+      ];
       const habits = Array.from({ length: 24 }, (_, index) => ({
         id: \`habit-\${index}\`,
         name: \`用于滚动测试的常做事项 \${index + 1}\`,
         createdAt: new Date().toISOString(),
       }));
-      const records = Array.from({ length: 18 }, (_, index) => ({
-        id: \`record-\${index}\`,
-        startTime: \`\${stamp}T\${String(9 + (index % 8)).padStart(2, '0')}:00\`,
-        endTime: \`\${stamp}T\${String(10 + (index % 8)).padStart(2, '0')}:00\`,
-        activity: \`用于滚动测试的记录 \${index + 1}\`,
-        detail: '这是一条用于验证记录大框内部滚动的内容。',
-        durationMinutes: 60,
-        createdAt: new Date().toISOString(),
-      }));
+      const records = dates.flatMap((stamp, dayIndex) => [
+        {
+          id: \`record-\${dayIndex}-late\`,
+          startTime: \`\${stamp}T11:00\`,
+          endTime: \`\${stamp}T12:00\`,
+          activity: \`\${stamp} 晚间事项\`,
+          detail: \`\${stamp} 晚间具体做法\`,
+          durationMinutes: 60,
+          createdAt: \`\${stamp}T12:00:00.000Z\`,
+        },
+        {
+          id: \`record-\${dayIndex}-early\`,
+          startTime: \`\${stamp}T09:00\`,
+          endTime: \`\${stamp}T10:00\`,
+          activity: \`\${stamp} 早间事项\`,
+          detail: \`\${stamp} 早间第一行\\n\${stamp} 早间第二行\`,
+          durationMinutes: 60,
+          createdAt: \`\${stamp}T09:00:00.000Z\`,
+        },
+        {
+          id: \`record-\${dayIndex}-morning\`,
+          startTime: \`\${stamp}T10:00\`,
+          endTime: \`\${stamp}T11:00\`,
+          activity: \`\${stamp} 上午事项\`,
+          detail: '',
+          durationMinutes: 60,
+          createdAt: \`\${stamp}T10:00:00.000Z\`,
+        },
+      ]);
       localStorage.setItem('timebook.habits.v1', JSON.stringify(habits));
       localStorage.setItem('timebook.records.v1', JSON.stringify(records));
     })()`);
@@ -1290,6 +1363,134 @@ async function run() {
         recordsScroll.scrollTop > 0 &&
         recordsScroll.pageScrollLocked,
       '记录只能在固定的大框内部上下滚动且整个页面不滚动',
+    );
+
+    await evaluate("location.hash = '#/summary'");
+    await delay(340);
+    const summaryCollapsed = await evaluate(`(() => ({
+      dates: [...document.querySelectorAll('.daily-toggle__date')].map((node) => node.textContent?.trim()),
+      metas: [...document.querySelectorAll('.daily-toggle__meta')].map((node) => node.textContent?.trim()),
+      expanded: [...document.querySelectorAll('.daily-toggle')].map((button) => button.getAttribute('aria-expanded')),
+      panelCount: document.querySelectorAll('.daily-panel').length,
+      pageScrollLocked: document.documentElement.scrollHeight <= window.innerHeight &&
+        document.body.scrollHeight <= window.innerHeight,
+    }))()`);
+    check(
+      JSON.stringify(summaryCollapsed.dates) ===
+        JSON.stringify([
+          '2026年12月24日',
+          '2026年12月23日',
+          '2026年12月22日',
+          '2026年12月21日',
+          '2026年12月20日',
+          '2026年12月19日',
+        ]) &&
+        summaryCollapsed.metas.every((meta) => meta === '3 条记录') &&
+        summaryCollapsed.expanded.every((value) => value === 'false') &&
+        summaryCollapsed.panelCount === 0 &&
+        summaryCollapsed.pageScrollLocked,
+      '每日总结按日期倒序生成按钮，默认全部收起并显示记录数量',
+    );
+
+    await evaluate("document.querySelector('.daily-toggle').click()");
+    await delay(60);
+    if (process.env.E2E_SCREENSHOT_DIR) {
+      mkdirSync(process.env.E2E_SCREENSHOT_DIR, { recursive: true });
+      const screenshot = await page.send('Page.captureScreenshot', {
+        format: 'png',
+        fromSurface: true,
+        captureBeyondViewport: false,
+      });
+      writeFileSync(
+        path.join(
+          process.env.E2E_SCREENSHOT_DIR,
+          'timebook-mobile-summary-expanded.png',
+        ),
+        Buffer.from(screenshot.data, 'base64'),
+      );
+    }
+    const summaryExpanded = await evaluate(`(() => {
+      const box = document.querySelector('.summary-scroll-box');
+      box.scrollTop = 70;
+      const rows = [...document.querySelectorAll('.daily-table tbody tr')];
+      return {
+        expandedCount: document.querySelectorAll('.daily-toggle[aria-expanded="true"]').length,
+        firstExpanded: document.querySelector('.daily-toggle')?.getAttribute('aria-expanded'),
+        panelHeading: document.querySelector('.daily-panel__date')?.textContent?.trim(),
+        headers: [...document.querySelectorAll('.daily-table th')].map((node) => node.textContent?.trim()),
+        times: rows.map((row) => row.querySelector('.daily-table__time')?.textContent?.trim()),
+        activities: rows.map((row) => row.querySelector('.daily-table__activity')?.textContent?.trim()),
+        details: rows.map((row) => row.querySelector('.daily-table__detail')?.textContent),
+        cellsPerRow: rows.map((row) => row.querySelectorAll('td').length),
+        semanticTable: document.querySelector('.daily-table')?.tagName === 'TABLE',
+        boxOverflowY: getComputedStyle(box).overflowY,
+        boxScrollHeight: box.scrollHeight,
+        boxClientHeight: box.clientHeight,
+        boxScrollTop: box.scrollTop,
+        pageScrollLocked: document.documentElement.scrollHeight <= window.innerHeight &&
+          document.body.scrollHeight <= window.innerHeight,
+      };
+    })()`);
+    check(
+      summaryExpanded.expandedCount === 1 &&
+        summaryExpanded.firstExpanded === 'true' &&
+        summaryExpanded.panelHeading === '2026年12月24日' &&
+        JSON.stringify(summaryExpanded.headers) ===
+          JSON.stringify(['时间', '事项与具体做法']) &&
+        summaryExpanded.semanticTable &&
+        summaryExpanded.cellsPerRow.every((count) => count === 2) &&
+        JSON.stringify(summaryExpanded.times) ===
+          JSON.stringify(['09:00-10:00', '10:00-11:00', '11:00-12:00']) &&
+        JSON.stringify(summaryExpanded.activities) ===
+          JSON.stringify([
+            '2026-12-24 早间事项',
+            '2026-12-24 上午事项',
+            '2026-12-24 晚间事项',
+          ]) &&
+        JSON.stringify(summaryExpanded.details) ===
+          JSON.stringify([
+            '2026-12-24 早间第一行\n2026-12-24 早间第二行',
+            '（未填写）',
+            '2026-12-24 晚间具体做法',
+          ]),
+      '展开日期后显示中文日期、两列表格、起止时间、事项与多行具体做法，并按时间从早到晚排列',
+    );
+    check(
+      summaryExpanded.boxOverflowY === 'auto' &&
+        summaryExpanded.boxScrollHeight > summaryExpanded.boxClientHeight &&
+        summaryExpanded.boxScrollTop > 0 &&
+        summaryExpanded.pageScrollLocked,
+      '每日总结展开内容只在固定大框内部滚动',
+    );
+
+    await evaluate("document.querySelectorAll('.daily-toggle')[1].click()");
+    await delay(60);
+    const accordionSwitched = await evaluate(`({
+      expandedDates: [...document.querySelectorAll('.daily-toggle[aria-expanded="true"] .daily-toggle__date')]
+        .map((node) => node.textContent?.trim()),
+      openPanelDates: [...document.querySelectorAll('.daily-panel__date')]
+        .map((node) => node.textContent?.trim()),
+      panelCount: document.querySelectorAll('.daily-panel').length,
+    })`);
+    check(
+      JSON.stringify(accordionSwitched.expandedDates) ===
+        JSON.stringify(['2026年12月23日']) &&
+        JSON.stringify(accordionSwitched.openPanelDates) ===
+          JSON.stringify(['2026年12月23日']) &&
+        accordionSwitched.panelCount === 1,
+      '点击另一日期时自动收起前一天，保持单开手风琴',
+    );
+
+    await evaluate("document.querySelectorAll('.daily-toggle')[1].click()");
+    await delay(60);
+    const accordionClosed = await evaluate(`({
+      expandedCount: document.querySelectorAll('.daily-toggle[aria-expanded="true"]').length,
+      panelCount: document.querySelectorAll('.daily-panel').length,
+    })`);
+    check(
+      accordionClosed.expandedCount === 0 &&
+        accordionClosed.panelCount === 0,
+      '再次点击当前日期可收起汇总表格',
     );
 
     await delay(150);
