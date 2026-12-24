@@ -307,10 +307,6 @@ h1 {
   color: var(--color-text);
   font-weight: 720;
   font-variant-numeric: tabular-nums;
-  text-decoration: underline;
-  text-decoration-color: var(--color-line-strong);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
 }
 
 .current-date-control .current-date-control__input {

@@ -362,6 +362,9 @@ async function run() {
         dateInputValue: recordDate?.value,
         dateDisplayValue: document.querySelector('.current-date-control__value')?.textContent?.trim(),
         dateDisplayPrefix: document.querySelector('.current-date-control__prefix')?.textContent?.trim(),
+        dateUnderline: document.querySelector('.current-date-control__value')
+          ? getComputedStyle(document.querySelector('.current-date-control__value')).textDecorationLine
+          : '',
         dateClickTarget: Boolean(dateBounds) &&
           document.elementFromPoint(
             (dateBounds.left + dateBounds.right) / 2,
@@ -518,6 +521,7 @@ async function run() {
         initial.dateDisplayPrefix === '当前日期：' &&
         initial.dateInputValue === initial.expectedDateValue &&
         initial.dateDisplayValue === initial.expectedDateLabel &&
+        initial.dateUnderline === 'none' &&
         initial.dateClickTarget &&
         initial.startLabelHidden &&
         initial.endLabelHidden,
