@@ -303,6 +303,8 @@ async function run() {
         nav: [...document.querySelectorAll('.site-nav__link')].map((node) => node.textContent?.trim()),
         navFixed: nav ? getComputedStyle(nav).position === 'fixed' : false,
         navAtBottom: Boolean(navBounds) && Math.abs(window.innerHeight - navBounds.bottom) <= 1,
+        navBorderRemoved: nav ? getComputedStyle(nav).borderTopWidth === '0px' : false,
+        footerRemoved: !document.querySelector('.site-footer'),
         brandCentered: Boolean(brandBounds) &&
           Math.abs((brandBounds.left + brandBounds.right) / 2 - window.innerWidth / 2) <= 1,
       };
@@ -355,8 +357,12 @@ async function run() {
       '底部导航文案为计时、常做事项、记录',
     );
     check(
-      initial.navFixed && initial.navAtBottom && initial.brandCentered,
-      '三个导航按钮固定在屏幕底端且“计时本”居中',
+      initial.navFixed &&
+        initial.navAtBottom &&
+        initial.navBorderRemoved &&
+        initial.footerRemoved &&
+        initial.brandCentered,
+      '底栏固定且无横线，页脚文字已删除，“计时本”居中',
     );
 
     const durationResult = await evaluate(`(() => {

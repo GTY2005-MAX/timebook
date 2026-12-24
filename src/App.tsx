@@ -162,10 +162,6 @@ export default function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>
-
-        <footer className="site-footer">
-          <p>数据仅保存在此浏览器 · 无需登录</p>
-        </footer>
       </div>
     </TimebookProvider>
   );
