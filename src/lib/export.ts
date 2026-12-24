@@ -149,13 +149,13 @@ export function buildHtml(records: TimeRecord[], exportedAt: Date): string {
   <style>
     :root {
       color-scheme: light;
-      --bg: #fafaf8;
+      --bg: #fbf8f3;
       --surface: #ffffff;
-      --text: #1f1f1f;
-      --muted: #6f716d;
-      --line: #e5e5e0;
-      --accent: #2f5d50;
-      --accent-soft: #edf3f0;
+      --text: #211e1a;
+      --muted: #6e665c;
+      --line: #e8e0d5;
+      --accent: #a65a3a;
+      --accent-soft: #f5e9e1;
     }
     * { box-sizing: border-box; }
     body {
@@ -193,7 +193,7 @@ export function buildHtml(records: TimeRecord[], exportedAt: Date): string {
     .record__activity { margin: 20px 0 16px; font-size: 20px; line-height: 1.4; }
     .record__detail { padding-top: 15px; border-top: 1px solid var(--line); }
     .record__detail h3 { margin: 0 0 7px; color: var(--muted); font-size: 12px; letter-spacing: .06em; }
-    .detail { margin: 0; color: #40423f; font-size: 15px; overflow-wrap: anywhere; }
+    .detail { margin: 0; color: #4d463f; font-size: 15px; overflow-wrap: anywhere; }
     .detail--empty, .empty { color: var(--muted); }
     .empty { padding: 40px 20px; border: 1px dashed var(--line); border-radius: 12px; text-align: center; }
     @media print {

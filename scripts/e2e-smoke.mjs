@@ -282,6 +282,13 @@ async function run() {
       const navBounds = nav?.getBoundingClientRect();
       const brandBounds = brand?.getBoundingClientRect();
       const activeHeading = document.querySelector('.page-panel[data-active="true"] h1');
+      const rootStyle = getComputedStyle(document.documentElement);
+      const readColor = (name) => {
+        const value = rootStyle.getPropertyValue(name).trim().toLowerCase();
+        return /^#[0-9a-f]{3}$/.test(value)
+          ? \`#\${value[1]}\${value[1]}\${value[2]}\${value[2]}\${value[3]}\${value[3]}\`
+          : value;
+      };
       return {
         heading: activeHeading?.textContent,
         headingHidden: activeHeading?.classList.contains('sr-only'),
@@ -311,11 +318,37 @@ async function run() {
         footerRemoved: !document.querySelector('.site-footer'),
         brandCentered: Boolean(brandBounds) &&
           Math.abs((brandBounds.left + brandBounds.right) / 2 - window.innerWidth / 2) <= 1,
+        palette: {
+          bg: readColor('--color-bg'),
+          surface: readColor('--color-surface'),
+          text: readColor('--color-text'),
+          muted: readColor('--color-muted'),
+          line: readColor('--color-line'),
+          accent: readColor('--color-accent'),
+          accentHover: readColor('--color-accent-hover'),
+          accentSoft: readColor('--color-accent-soft'),
+          danger: readColor('--color-danger'),
+        },
       };
     })()`);
     check(
       initial.heading === '时间记录' && initial.headingHidden,
       '计时页删除可见标题并直接显示表单',
+    );
+    check(
+      JSON.stringify(initial.palette) ===
+        JSON.stringify({
+          bg: '#fbf8f3',
+          surface: '#ffffff',
+          text: '#211e1a',
+          muted: '#6e665c',
+          line: '#e8e0d5',
+          accent: '#a65a3a',
+          accentHover: '#8a4830',
+          accentSoft: '#f5e9e1',
+          danger: '#b3261e',
+        }),
+      '全局配色与暖色手账主题完全一致',
     );
     check(
       initial.activityLabelHidden &&
@@ -731,8 +764,10 @@ async function run() {
       ) &&
         exports.HTML.content.startsWith('<!doctype html>') &&
         exports.HTML.content.includes('<meta charset="UTF-8">') &&
-        exports.HTML.content.includes('<style>'),
-      'HTML 导出为含 UTF-8 与内联 CSS 的完整独立文档',
+        exports.HTML.content.includes('<style>') &&
+        exports.HTML.content.includes('--bg: #fbf8f3') &&
+        exports.HTML.content.includes('--accent: #a65a3a'),
+      'HTML 导出为含 UTF-8、暖色主题内联 CSS 的完整独立文档',
     );
     const parsedHtml = await evaluate(`(() => {
       const doc = new DOMParser().parseFromString(${JSON.stringify(
