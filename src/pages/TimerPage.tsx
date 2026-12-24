@@ -3,15 +3,16 @@ import type { FormEvent } from 'react';
 import { useTimebook } from '../context';
 import { createId } from '../lib/storage';
 import {
-  calculateDurationMinutes,
+  calculateClockDurationMinutes,
+  combineDateAndTime,
   formatDuration,
-  toDateTimeLocalValue,
+  toTimeValue,
 } from '../lib/time';
 import type { TimeRecord } from '../types';
 
 export default function TimerPage() {
   const { habits, setRecords } = useTimebook();
-  const [initialTime] = useState(() => toDateTimeLocalValue(new Date()));
+  const [initialTime] = useState(() => toTimeValue(new Date()));
   const [startTime, setStartTime] = useState(initialTime);
   const [endTime, setEndTime] = useState(initialTime);
   const [activity, setActivity] = useState('');
@@ -20,7 +21,7 @@ export default function TimerPage() {
   const [showSuccess, setShowSuccess] = useState(false);
   const toastTimer = useRef<number | null>(null);
 
-  const durationMinutes = calculateDurationMinutes(startTime, endTime);
+  const durationMinutes = calculateClockDurationMinutes(startTime, endTime);
   const isEarlier = durationMinutes !== null && durationMinutes < 0;
   const missingTime = durationMinutes === null;
   useEffect(() => {
@@ -60,21 +61,29 @@ export default function TimerPage() {
       return;
     }
 
+    const savedAt = new Date();
+    const datedStartTime = combineDateAndTime(savedAt, startTime);
+    const datedEndTime = combineDateAndTime(savedAt, endTime);
+    if (!datedStartTime || !datedEndTime) {
+      setFormError('请选择完整的开始时间和结束时间');
+      return;
+    }
+
     const record: TimeRecord = {
       id: createId(),
-      startTime,
-      endTime,
+      startTime: datedStartTime,
+      endTime: datedEndTime,
       activity: cleanedActivity,
       detail: detail.trim(),
       durationMinutes: durationMinutes ?? 0,
-      createdAt: new Date().toISOString(),
+      createdAt: savedAt.toISOString(),
     };
 
     setRecords((current) => [...current, record]);
 
-    const now = toDateTimeLocalValue(new Date());
-    setStartTime(now);
-    setEndTime(now);
+    const resetTime = toTimeValue(savedAt);
+    setStartTime(resetTime);
+    setEndTime(resetTime);
     setActivity('');
     setDetail('');
     setShowSuccess(true);
@@ -100,7 +109,8 @@ export default function TimerPage() {
             <label htmlFor="start-time">开始时间</label>
             <input
               id="start-time"
-              type="datetime-local"
+              type="time"
+              step={60}
               value={startTime}
               onChange={(event) => {
                 setStartTime(event.target.value);
@@ -115,7 +125,8 @@ export default function TimerPage() {
             <label htmlFor="end-time">结束时间</label>
             <input
               id="end-time"
-              type="datetime-local"
+              type="time"
+              step={60}
               value={endTime}
               onChange={(event) => {
                 setEndTime(event.target.value);

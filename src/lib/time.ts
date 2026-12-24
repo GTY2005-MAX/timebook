@@ -1,10 +1,18 @@
 const pad = (value: number): string => String(value).padStart(2, '0');
 
+function parseTimeValue(value: string): number | null {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/.exec(value);
+  if (!match) return null;
+
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+export function toTimeValue(date: Date): string {
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export function toDateTimeLocalValue(date: Date): string {
-  return [
-    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`,
-    `${pad(date.getHours())}:${pad(date.getMinutes())}`,
-  ].join('T');
+  return `${toDateStamp(date)}T${toTimeValue(date)}`;
 }
 
 export function toDateStamp(date: Date): string {
@@ -31,6 +39,25 @@ export function calculateDurationMinutes(
   if (!start || !end) return null;
 
   return Math.round((end.getTime() - start.getTime()) / 60_000);
+}
+
+export function calculateClockDurationMinutes(
+  startValue: string,
+  endValue: string,
+): number | null {
+  const start = parseTimeValue(startValue);
+  const end = parseTimeValue(endValue);
+  if (start === null || end === null) return null;
+
+  return end - start;
+}
+
+export function combineDateAndTime(
+  date: Date,
+  timeValue: string,
+): string | null {
+  if (parseTimeValue(timeValue) === null) return null;
+  return `${toDateStamp(date)}T${timeValue}`;
 }
 
 export function formatDuration(totalMinutes: number): string {

@@ -231,7 +231,7 @@ select {
   padding: 0 13px;
 }
 
-input[type="datetime-local"] {
+input[type="time"] {
   display: block;
   width: 100%;
   max-width: 100%;
@@ -708,7 +708,7 @@ select:disabled {
     font-size: 16px;
   }
 
-  .time-grid input[type="datetime-local"] {
+  .time-grid input[type="time"] {
     position: relative;
     display: flex;
     align-items: center;
@@ -721,7 +721,7 @@ select:disabled {
     text-align: center;
   }
 
-  .time-grid input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  .time-grid input[type="time"]::-webkit-calendar-picker-indicator {
     display: none;
   }
 
@@ -811,7 +811,7 @@ select:disabled {
 
 /* iOS Safari gives date inputs an intrinsic width and centered value. */
 @supports (-webkit-touch-callout: none) {
-  input[type="datetime-local"] {
+  input[type="time"] {
     -webkit-appearance: none;
     appearance: none;
     display: flex;
@@ -820,7 +820,7 @@ select:disabled {
     text-align: center;
   }
 
-  input[type="datetime-local"]::-webkit-date-and-time-value {
+  input[type="time"]::-webkit-date-and-time-value {
     width: 100%;
     min-width: 0;
     margin: 0;

@@ -318,13 +318,13 @@ async function run() {
       '默认路由进入计时页',
     );
     check(
-      initial.startType === 'datetime-local' &&
-        initial.endType === 'datetime-local',
-      '起止时间均为 datetime-local 输入框',
+      initial.startType === 'time' && initial.endType === 'time',
+      '起止时间均为仅填写时分的 time 输入框',
     );
     check(
-      Boolean(initial.startValue) && initial.startValue === initial.endValue,
-      '开始和结束时间默认初始化为同一当前时间',
+      /^\d{2}:\d{2}$/.test(initial.startValue) &&
+        initial.startValue === initial.endValue,
+      '开始和结束时间默认初始化为同一当前时分',
     );
     check(
       initial.activityTag === 'INPUT' &&
@@ -355,8 +355,8 @@ async function run() {
         input.dispatchEvent(new Event('input', { bubbles: true }));
         input.dispatchEvent(new Event('change', { bubbles: true }));
       };
-      setInput('#start-time', '2026-03-14T09:30');
-      setInput('#end-time', '2026-03-14T10:45');
+      setInput('#start-time', '09:30');
+      setInput('#end-time', '10:45');
       return new Promise((resolve) => setTimeout(() => resolve(
         document.querySelector('.duration-panel__value')?.textContent?.trim()
       ), 40));
@@ -366,7 +366,7 @@ async function run() {
     const reversed = await evaluate(`(() => {
       const input = document.querySelector('#end-time');
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-      setter.call(input, '2026-03-14T09:00');
+      setter.call(input, '09:00');
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
       return new Promise((resolve) => setTimeout(() => resolve({
@@ -382,7 +382,7 @@ async function run() {
     await evaluate(`(() => {
       const input = document.querySelector('#end-time');
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-      setter.call(input, '2026-03-14T10:45');
+      setter.call(input, '10:45');
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
       location.hash = '#/habits';
@@ -517,8 +517,8 @@ async function run() {
         input.dispatchEvent(new Event('input', { bubbles: true }));
         input.dispatchEvent(new Event('change', { bubbles: true }));
       };
-      setInput('#start-time', '2026-03-14T09:30');
-      setInput('#end-time', '2026-03-14T10:45');
+      setInput('#start-time', '09:30');
+      setInput('#end-time', '10:45');
       setInput('#activity', '写周报（临时补充）');
       const detail = document.querySelector('#detail');
       const textSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
@@ -545,14 +545,31 @@ async function run() {
     check(
       afterRecord.activity === '' &&
         afterRecord.detail === '' &&
+        /^\d{2}:\d{2}$/.test(afterRecord.start) &&
         afterRecord.start === afterRecord.end,
-      '保存后表单重置为当前时间并清空事项与具体做法',
+      '保存后表单重置为当前时分并清空事项与具体做法',
     );
+    const storedRecord = afterRecord.stored[0];
+    const createdAt = storedRecord
+      ? new Date(storedRecord.createdAt)
+      : null;
+    const createdAtStamp = createdAt
+      ? [
+          createdAt.getFullYear(),
+          String(createdAt.getMonth() + 1).padStart(2, '0'),
+          String(createdAt.getDate()).padStart(2, '0'),
+        ].join('-')
+      : '';
+    const expectedRecordDate = createdAt
+      ? `${createdAt.getFullYear()}年${createdAt.getMonth() + 1}月${createdAt.getDate()}日`
+      : '';
     check(
       afterRecord.stored.length === 1 &&
-        afterRecord.stored[0].activity === '写周报（临时补充）' &&
-        afterRecord.stored[0].durationMinutes === 75,
-      '自由输入的事项写入 timebook.records.v1 且时长与数据模型正确',
+        storedRecord.activity === '写周报（临时补充）' &&
+        storedRecord.durationMinutes === 75 &&
+        storedRecord.startTime === `${createdAtStamp}T09:30` &&
+        storedRecord.endTime === `${createdAtStamp}T10:45`,
+      '记录写入时自动补上当天年月日、时分与时长',
     );
 
     await evaluate("location.hash = '#/habits'");
@@ -605,7 +622,10 @@ async function run() {
       detail: document.querySelector('.record-card__detail p')?.textContent,
       detailHeadingHidden: document.querySelector('.record-card__detail h3')?.classList.contains('sr-only'),
     })`);
-    check(recordView.date === '2026年3月14日', '记录页日期格式为“2026年3月14日”');
+    check(
+      recordView.date === expectedRecordDate,
+      '记录页显示保存时自动补上的中文年月日',
+    );
     check(recordView.time === '09:30-10:45', '记录页使用 24 小时制显示起止时间');
     check(
       recordView.activity === '写周报（临时补充）' &&
@@ -735,7 +755,7 @@ async function run() {
       await evaluate(`location.hash = ${JSON.stringify(route.hash)}`);
       await delay(80);
       const mobileLayout = await evaluate(`(() => {
-        const dateInputs = [...document.querySelectorAll('input[type="datetime-local"]')];
+        const dateInputs = [...document.querySelectorAll('input[type="time"]')];
         return {
           viewport: window.innerWidth,
           pageWidth: document.documentElement.scrollWidth,
@@ -763,7 +783,7 @@ async function run() {
           mobileLayout.dateInputsContained &&
           mobileLayout.dateInputsShareRow &&
           mobileLayout.dateInputsSizedAndCentered,
-        `390px 移动端布局正常，日期文字更大且在框内居中（${route.hash}）`,
+        `390px 移动端布局正常，时间文字更大且在框内居中（${route.hash}）`,
       );
 
       if (process.env.E2E_SCREENSHOT_DIR) {
@@ -792,7 +812,7 @@ async function run() {
     await evaluate("location.hash = '#/'");
     await delay(80);
     const compactLayout = await evaluate(`(() => {
-      const dateInputs = [...document.querySelectorAll('input[type="datetime-local"]')];
+      const dateInputs = [...document.querySelectorAll('input[type="time"]')];
       return {
         viewport: window.innerWidth,
         pageWidth: document.documentElement.scrollWidth,
@@ -818,7 +838,7 @@ async function run() {
         compactLayout.contained &&
         compactLayout.sameRow &&
         compactLayout.sizedAndCentered,
-      '320px 窄屏下两个日期框仍同排、居中且不溢出',
+      '320px 窄屏下两个时间框仍同排、居中且不溢出',
     );
 
     await delay(150);
