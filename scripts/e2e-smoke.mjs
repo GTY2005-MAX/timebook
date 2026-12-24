@@ -299,9 +299,11 @@ async function run() {
         startValue: start?.value,
         endValue: end?.value,
         activityTag: activity?.tagName,
-        activityType: activity?.type,
-        activityList: activity?.getAttribute('list'),
-        activityDisabled: activity?.disabled,
+        activityWhiteSpace: activity ? getComputedStyle(activity).whiteSpace : '',
+        activityOverflowWrap: activity ? getComputedStyle(activity).overflowWrap : '',
+        pageScrollLocked: getComputedStyle(document.body).overflow === 'hidden' &&
+          document.documentElement.scrollHeight <= window.innerHeight &&
+          document.body.scrollHeight <= window.innerHeight,
         nav: [...document.querySelectorAll('.site-nav__link')].map((node) => node.textContent?.trim()),
         navFixed: nav ? getComputedStyle(nav).position === 'fixed' : false,
         navAtBottom: Boolean(navBounds) && Math.abs(window.innerHeight - navBounds.bottom) <= 1,
@@ -323,8 +325,9 @@ async function run() {
         initial.manageHabitsLinkRemoved &&
         initial.oldHabitHelperRemoved &&
         initial.emptyHabitPicks &&
-        initial.adjustTimeHintRemoved,
-      '计时页事项、做法、总时长与管理链接不显示文案',
+        initial.adjustTimeHintRemoved &&
+        initial.pageScrollLocked,
+      '计时页文案精简且整个页面锁定在视口内',
     );
     check(
       initial.hash === '#/' || initial.hash === '',
@@ -340,11 +343,10 @@ async function run() {
       '开始和结束时间默认初始化为同一当前时分',
     );
     check(
-      initial.activityTag === 'INPUT' &&
-        initial.activityType === 'text' &&
-        initial.activityList === 'habit-options' &&
-        !initial.activityDisabled,
-      '没有常做事项时仍可直接输入事项',
+      initial.activityTag === 'TEXTAREA' &&
+        initial.activityWhiteSpace === 'pre-wrap' &&
+        initial.activityOverflowWrap === 'anywhere',
+      '事项输入框为支持自动换行的多行文本域',
     );
     await delay(1_100);
     const endAfterWait = await evaluate(
@@ -487,22 +489,14 @@ async function run() {
       const input = document.querySelector('#activity');
       return {
         tag: input?.tagName,
-        type: input?.type,
-        list: input?.getAttribute('list'),
-        disabled: input?.disabled,
-        options: [...document.querySelectorAll('#habit-options option')].map((item) => item.value),
         buttons: [...document.querySelectorAll('.habit-pick')].map((item) => item.textContent?.trim()),
       };
     })()`);
     check(
-      timerWithHabits.tag === 'INPUT' &&
-        timerWithHabits.type === 'text' &&
-        timerWithHabits.list === 'habit-options' &&
-        !timerWithHabits.disabled &&
-        timerWithHabits.options.includes('写周报') &&
+      timerWithHabits.tag === 'TEXTAREA' &&
         JSON.stringify(timerWithHabits.buttons) ===
           JSON.stringify(['写周报', '阅读资料']),
-      '新增常做事项后同时显示为候选项与快捷按钮',
+      '新增常做事项后显示为可点击的快捷按钮',
     );
 
     const quickPick = await evaluate(`(() => {
@@ -530,17 +524,39 @@ async function run() {
       '点击常做事项按钮会填入输入框、标记选中并触发轻微震动',
     );
 
+    const activityWrapping = await evaluate(`(() => {
+      const input = document.querySelector('#activity');
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+      setter.call(input, '写周报并逐项确认设计研发运营市场财务法务客服销售供应链以及后续执行计划和负责人安排确保所有事项都有明确结论完成时间与下一步行动');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      return new Promise((resolve) => setTimeout(() => {
+        const bounds = input.getBoundingClientRect();
+        resolve({
+          height: bounds.height,
+          noHorizontalOverflow: input.scrollWidth <= input.clientWidth + 1,
+          maxHeight: parseFloat(getComputedStyle(input).maxHeight),
+        });
+      }, 60));
+    })()`);
+    check(
+      activityWrapping.height > 50 &&
+        activityWrapping.height <= activityWrapping.maxHeight &&
+        activityWrapping.noHorizontalOverflow,
+      '事项文本超过行宽时自动换行并增高，不产生横向滚动',
+    );
+
     await evaluate(`(() => {
-      const setInput = (selector, value) => {
+      const setControl = (selector, value, prototype) => {
         const input = document.querySelector(selector);
-        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+        const setter = Object.getOwnPropertyDescriptor(prototype, 'value').set;
         setter.call(input, value);
         input.dispatchEvent(new Event('input', { bubbles: true }));
         input.dispatchEvent(new Event('change', { bubbles: true }));
       };
-      setInput('#start-time', '09:30');
-      setInput('#end-time', '10:45');
-      setInput('#activity', '写周报（临时补充）');
+      setControl('#start-time', '09:30', HTMLInputElement.prototype);
+      setControl('#end-time', '10:45', HTMLInputElement.prototype);
+      setControl('#activity', '写周报（临时补充）', HTMLTextAreaElement.prototype);
       const detail = document.querySelector('#detail');
       const textSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
       textSetter.call(detail, '<script>alert(1)</script>\\n第二行 & "引用"');
@@ -1048,9 +1064,19 @@ async function run() {
     await delay(340);
     const compactLayout = await evaluate(`(() => {
       const dateInputs = [...document.querySelectorAll('input[type="time"]')];
+      const panel = document.querySelector('.page-panel[data-active="true"]');
+      const timerPage = document.querySelector('.timer-page');
+      const form = document.querySelector('.form-stack');
+      const panelBounds = panel?.getBoundingClientRect();
+      const formBounds = form?.getBoundingClientRect();
       return {
         viewport: window.innerWidth,
         pageWidth: document.documentElement.scrollWidth,
+        pageScrollLocked: document.documentElement.scrollHeight <= window.innerHeight &&
+          document.body.scrollHeight <= window.innerHeight,
+        formFits: Boolean(panelBounds && formBounds) && formBounds.bottom <= panelBounds.bottom + 1,
+        timerNeedsNoScroll: Boolean(timerPage) &&
+          timerPage.scrollHeight <= timerPage.clientHeight + 1,
         contained: dateInputs.every((input) => {
           const inputBounds = input.getBoundingClientRect();
           const fieldBounds = input.closest('.field').getBoundingClientRect();
@@ -1072,10 +1098,79 @@ async function run() {
     })()`);
     check(
       compactLayout.pageWidth <= compactLayout.viewport &&
+        compactLayout.pageScrollLocked &&
+        compactLayout.formFits &&
+        compactLayout.timerNeedsNoScroll &&
         compactLayout.contained &&
         compactLayout.sameRow &&
         compactLayout.sizedAndCentered,
-      '320px 窄屏下两个时间框仍同排、居中且不溢出',
+      '320×700 短屏下页面不滚动且完整显示计时表单',
+    );
+
+    await evaluate(`(() => {
+      const stamp = '2026-12-24';
+      const habits = Array.from({ length: 24 }, (_, index) => ({
+        id: \`habit-\${index}\`,
+        name: \`用于滚动测试的常做事项 \${index + 1}\`,
+        createdAt: new Date().toISOString(),
+      }));
+      const records = Array.from({ length: 18 }, (_, index) => ({
+        id: \`record-\${index}\`,
+        startTime: \`\${stamp}T\${String(9 + (index % 8)).padStart(2, '0')}:00\`,
+        endTime: \`\${stamp}T\${String(10 + (index % 8)).padStart(2, '0')}:00\`,
+        activity: \`用于滚动测试的记录 \${index + 1}\`,
+        detail: '这是一条用于验证记录大框内部滚动的内容。',
+        durationMinutes: 60,
+        createdAt: new Date().toISOString(),
+      }));
+      localStorage.setItem('timebook.habits.v1', JSON.stringify(habits));
+      localStorage.setItem('timebook.records.v1', JSON.stringify(records));
+    })()`);
+    await reload();
+    await evaluate("location.hash = '#/habits'");
+    await delay(340);
+    const habitsScroll = await evaluate(`(() => {
+      const box = document.querySelector('.habit-scroll-box');
+      const style = getComputedStyle(box);
+      box.scrollTop = 80;
+      return {
+        overflowY: style.overflowY,
+        scrollHeight: box.scrollHeight,
+        clientHeight: box.clientHeight,
+        scrollTop: box.scrollTop,
+        pageScrollLocked: document.documentElement.scrollHeight <= window.innerHeight &&
+          document.body.scrollHeight <= window.innerHeight,
+      };
+    })()`);
+    check(
+      habitsScroll.overflowY === 'auto' &&
+        habitsScroll.scrollHeight > habitsScroll.clientHeight &&
+        habitsScroll.scrollTop > 0 &&
+        habitsScroll.pageScrollLocked,
+      '常做事项只能在固定的大框内部上下滚动',
+    );
+
+    await evaluate("location.hash = '#/records'");
+    await delay(340);
+    const recordsScroll = await evaluate(`(() => {
+      const box = document.querySelector('.records-scroll-box');
+      const style = getComputedStyle(box);
+      box.scrollTop = 90;
+      return {
+        overflowY: style.overflowY,
+        scrollHeight: box.scrollHeight,
+        clientHeight: box.clientHeight,
+        scrollTop: box.scrollTop,
+        pageScrollLocked: document.documentElement.scrollHeight <= window.innerHeight &&
+          document.body.scrollHeight <= window.innerHeight,
+      };
+    })()`);
+    check(
+      recordsScroll.overflowY === 'auto' &&
+        recordsScroll.scrollHeight > recordsScroll.clientHeight &&
+        recordsScroll.scrollTop > 0 &&
+        recordsScroll.pageScrollLocked,
+      '记录只能在固定的大框内部上下滚动且整个页面不滚动',
     );
 
     await delay(150);

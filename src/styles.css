@@ -32,15 +32,21 @@
 }
 
 html {
+  height: 100%;
   min-width: 320px;
+  overflow: hidden;
   background: var(--color-bg);
   -webkit-text-size-adjust: 100%;
 }
 
 body {
+  width: 100%;
+  height: 100%;
   min-width: 320px;
-  min-height: 100vh;
+  min-height: 0;
   margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
   background: var(--color-bg);
   color: var(--color-text);
   font-family: var(--font-sans);
@@ -48,6 +54,12 @@ body {
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+#root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 
 button,
@@ -97,14 +109,17 @@ p {
 .app {
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
   padding-bottom: calc(68px + env(safe-area-inset-bottom));
 }
 
 .site-header {
-  position: sticky;
+  position: relative;
+  flex: 0 0 auto;
   z-index: 10;
-  top: 0;
   border-bottom: 1px solid var(--color-line);
   background: rgba(250, 250, 248, 0.96);
 }
@@ -172,6 +187,8 @@ p {
 .page {
   flex: 1;
   width: min(100%, 792px);
+  height: 0;
+  min-height: 0;
   min-width: 0;
   overflow: hidden;
   margin: 0 auto;
@@ -182,8 +199,9 @@ p {
 .page-track {
   display: flex;
   flex-direction: row;
-  align-items: flex-start;
+  align-items: stretch;
   width: 100%;
+  height: 100%;
   transition: transform 280ms cubic-bezier(0.22, 0.75, 0.25, 1);
   will-change: transform;
 }
@@ -195,8 +213,32 @@ p {
 
 .page-panel {
   flex: 0 0 100%;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
   min-width: 0;
+  overflow: hidden;
   padding: var(--space-8) var(--space-4) 56px;
+}
+
+.page-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.timer-page {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.timer-page::-webkit-scrollbar {
+  display: none;
 }
 
 h1 {
@@ -271,6 +313,19 @@ textarea {
   padding: 11px 13px;
   line-height: 1.65;
   resize: vertical;
+}
+
+.activity-input {
+  min-height: 48px;
+  max-height: 120px;
+  padding: 9px 13px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  word-break: break-word;
+  resize: none;
 }
 
 input::placeholder,
@@ -488,6 +543,7 @@ select:disabled {
 
 .add-habit {
   display: flex;
+  flex: 0 0 auto;
   align-items: flex-end;
   gap: var(--space-3);
   padding: var(--space-5);
@@ -503,13 +559,41 @@ select:disabled {
   margin-left: var(--space-1);
 }
 
-.habit-list {
-  padding: 0;
-  margin: 0;
-  overflow: hidden;
+.scroll-box {
+  flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-md);
   background: var(--color-surface);
+  scrollbar-color: var(--color-line-strong) transparent;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.scroll-box::-webkit-scrollbar {
+  width: 5px;
+}
+
+.scroll-box::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--color-line-strong);
+}
+
+.scroll-box::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.habit-scroll-box,
+.records-scroll-box {
+  min-height: 180px;
+}
+
+.habit-list {
+  padding: 0;
+  margin: 0;
   list-style: none;
 }
 
@@ -587,8 +671,17 @@ select:disabled {
   margin-top: 14px;
 }
 
+.habit-scroll-box > .empty-state,
+.records-scroll-box > .empty-state {
+  min-height: 100%;
+  border: 0;
+  border-radius: inherit;
+  align-content: center;
+}
+
 .export-bar {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
@@ -616,7 +709,12 @@ select:disabled {
 
 .record-list {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+
+.records-scroll-box {
+  background: var(--color-surface-subtle);
 }
 
 .record-card {
@@ -823,6 +921,63 @@ select:disabled {
 
   .record-card {
     padding: 18px;
+  }
+}
+
+@media (max-height: 760px) {
+  .page-panel {
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+
+  .habit-scroll-box,
+  .records-scroll-box {
+    min-height: 0;
+  }
+
+  .form-stack {
+    gap: 12px;
+    padding: 14px;
+  }
+
+  #detail {
+    min-height: 86px;
+  }
+
+  .duration-panel {
+    min-height: 54px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+}
+
+@media (max-width: 600px) and (max-height: 760px) {
+  .site-header__inner {
+    min-height: 50px;
+    padding-block: 6px;
+  }
+
+  .form-stack {
+    gap: 11px;
+    padding: 12px;
+  }
+
+  .duration-panel {
+    padding: 8px 12px;
+  }
+
+  .form-actions .button {
+    min-height: 44px;
+  }
+
+  .add-habit {
+    padding: 13px;
+    margin-bottom: 14px;
+  }
+
+  .export-bar {
+    padding: 12px 14px;
+    margin-bottom: 12px;
   }
 }
 

@@ -99,7 +99,7 @@ export default function HabitsPage() {
   }
 
   return (
-    <section aria-labelledby="habits-title">
+    <section className="page-content habits-page" aria-labelledby="habits-title">
       <h1 id="habits-title" className="sr-only">
         常做事项
       </h1>
@@ -134,91 +134,93 @@ export default function HabitsPage() {
         )}
       </form>
 
-      {habits.length === 0 ? (
-        <div className="empty-state">
-          <p>还没有常做事项</p>
-          <span>在上方输入名称，添加第一项。</span>
-        </div>
-      ) : (
-        <ul className="habit-list" aria-label="已保存的常做事项">
-          {habits.map((habit) => (
-            <li className="habit-row" key={habit.id}>
-              {editingId === habit.id ? (
-                <form
-                  className="habit-edit"
-                  onSubmit={(event) => saveEditing(event, habit.id)}
-                  noValidate
-                >
-                  <div className="habit-edit__main">
-                    <label className="sr-only" htmlFor={`edit-${habit.id}`}>
-                      编辑“{habit.name}”
-                    </label>
-                    <input
-                      id={`edit-${habit.id}`}
-                      type="text"
-                      value={editingName}
-                      maxLength={80}
-                      autoFocus
-                      onChange={(event) => {
-                        setEditingName(event.target.value);
-                        setEditError('');
-                      }}
-                      aria-invalid={editError !== ''}
-                      aria-describedby={
-                        editError ? `edit-error-${habit.id}` : undefined
-                      }
-                    />
-                    {editError && (
-                      <p
-                        id={`edit-error-${habit.id}`}
-                        className="form-error"
-                        role="alert"
+      <div className="scroll-box habit-scroll-box">
+        {habits.length === 0 ? (
+          <div className="empty-state">
+            <p>还没有常做事项</p>
+            <span>在上方输入名称，添加第一项。</span>
+          </div>
+        ) : (
+          <ul className="habit-list" aria-label="已保存的常做事项">
+            {habits.map((habit) => (
+              <li className="habit-row" key={habit.id}>
+                {editingId === habit.id ? (
+                  <form
+                    className="habit-edit"
+                    onSubmit={(event) => saveEditing(event, habit.id)}
+                    noValidate
+                  >
+                    <div className="habit-edit__main">
+                      <label className="sr-only" htmlFor={`edit-${habit.id}`}>
+                        编辑“{habit.name}”
+                      </label>
+                      <input
+                        id={`edit-${habit.id}`}
+                        type="text"
+                        value={editingName}
+                        maxLength={80}
+                        autoFocus
+                        onChange={(event) => {
+                          setEditingName(event.target.value);
+                          setEditError('');
+                        }}
+                        aria-invalid={editError !== ''}
+                        aria-describedby={
+                          editError ? `edit-error-${habit.id}` : undefined
+                        }
+                      />
+                      {editError && (
+                        <p
+                          id={`edit-error-${habit.id}`}
+                          className="form-error"
+                          role="alert"
+                        >
+                          {editError}
+                        </p>
+                      )}
+                    </div>
+                    <div className="habit-row__actions">
+                      <button
+                        className="button button--primary button--small"
+                        type="submit"
                       >
-                        {editError}
-                      </p>
-                    )}
-                  </div>
-                  <div className="habit-row__actions">
-                    <button
-                      className="button button--primary button--small"
-                      type="submit"
-                    >
-                      保存
-                    </button>
-                    <button
-                      className="button button--ghost button--small"
-                      type="button"
-                      onClick={cancelEditing}
-                    >
-                      取消
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <>
-                  <span className="habit-row__name">{habit.name}</span>
-                  <div className="habit-row__actions">
-                    <button
-                      className="button button--ghost button--small"
-                      type="button"
-                      onClick={() => startEditing(habit)}
-                    >
-                      编辑
-                    </button>
-                    <button
-                      className="button button--danger button--small"
-                      type="button"
-                      onClick={() => deleteHabit(habit)}
-                    >
-                      删除
-                    </button>
-                  </div>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+                        保存
+                      </button>
+                      <button
+                        className="button button--ghost button--small"
+                        type="button"
+                        onClick={cancelEditing}
+                      >
+                        取消
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <>
+                    <span className="habit-row__name">{habit.name}</span>
+                    <div className="habit-row__actions">
+                      <button
+                        className="button button--ghost button--small"
+                        type="button"
+                        onClick={() => startEditing(habit)}
+                      >
+                        编辑
+                      </button>
+                      <button
+                        className="button button--danger button--small"
+                        type="button"
+                        onClick={() => deleteHabit(habit)}
+                      >
+                        删除
+                      </button>
+                    </div>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import Toast from '../components/Toast';
 import { useTimebook } from '../context';
@@ -21,6 +21,7 @@ export default function TimerPage() {
   const [formError, setFormError] = useState('');
   const [showSuccess, setShowSuccess] = useState(false);
   const toastTimer = useRef<number | null>(null);
+  const activityRef = useRef<HTMLTextAreaElement>(null);
 
   const durationMinutes = calculateClockDurationMinutes(startTime, endTime);
   const isEarlier = durationMinutes !== null && durationMinutes < 0;
@@ -32,6 +33,14 @@ export default function TimerPage() {
       }
     };
   }, []);
+
+  useLayoutEffect(() => {
+    const field = activityRef.current;
+    if (!field) return;
+
+    field.style.height = 'auto';
+    field.style.height = `${Math.min(field.scrollHeight, 120)}px`;
+  }, [activity]);
 
   function selectHabit(name: string) {
     setActivity(name);
@@ -99,7 +108,7 @@ export default function TimerPage() {
   }
 
   return (
-    <section aria-labelledby="timer-title">
+    <section className="page-content timer-page" aria-labelledby="timer-title">
       <h1 id="timer-title" className="sr-only">
         时间记录
       </h1>
@@ -163,11 +172,12 @@ export default function TimerPage() {
           <label className="sr-only" htmlFor="activity">
             做了什么事情
           </label>
-          <input
+          <textarea
             id="activity"
-            type="text"
-            list="habit-options"
+            className="activity-input"
+            ref={activityRef}
             value={activity}
+            rows={1}
             maxLength={80}
             autoComplete="off"
             placeholder={
@@ -178,11 +188,6 @@ export default function TimerPage() {
               setFormError('');
             }}
           />
-          <datalist id="habit-options">
-            {habits.map((habit) => (
-              <option key={habit.id} value={habit.name} />
-            ))}
-          </datalist>
           {habits.length > 0 && (
             <div
               className="habit-picks"
