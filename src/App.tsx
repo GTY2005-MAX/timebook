@@ -38,7 +38,11 @@ export default function App() {
             <NavLink className="brand" to="/" aria-label="计时本首页">
               计时本
             </NavLink>
-            <nav className="site-nav" aria-label="主导航">
+          </div>
+        </header>
+
+        <nav className="site-nav" aria-label="主导航">
+          <div className="site-nav__inner">
               <NavLink
                 className={({ isActive }) =>
                   `site-nav__link${isActive ? ' is-active' : ''}`
@@ -64,9 +68,8 @@ export default function App() {
               >
                 记录
               </NavLink>
-            </nav>
           </div>
-        </header>
+        </nav>
 
         <main className="page">
           <Routes>

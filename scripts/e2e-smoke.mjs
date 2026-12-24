@@ -277,6 +277,10 @@ async function run() {
       const end = document.querySelector('#end-time');
       const activity = document.querySelector('#activity');
       const durationPanel = document.querySelector('.duration-panel');
+      const nav = document.querySelector('.site-nav');
+      const brand = document.querySelector('.brand');
+      const navBounds = nav?.getBoundingClientRect();
+      const brandBounds = brand?.getBoundingClientRect();
       return {
         heading: document.querySelector('h1')?.textContent,
         headingHidden: document.querySelector('h1')?.classList.contains('sr-only'),
@@ -297,6 +301,10 @@ async function run() {
         activityList: activity?.getAttribute('list'),
         activityDisabled: activity?.disabled,
         nav: [...document.querySelectorAll('.site-nav__link')].map((node) => node.textContent?.trim()),
+        navFixed: nav ? getComputedStyle(nav).position === 'fixed' : false,
+        navAtBottom: Boolean(navBounds) && Math.abs(window.innerHeight - navBounds.bottom) <= 1,
+        brandCentered: Boolean(brandBounds) &&
+          Math.abs((brandBounds.left + brandBounds.right) / 2 - window.innerWidth / 2) <= 1,
       };
     })()`);
     check(
@@ -344,7 +352,11 @@ async function run() {
     check(
       JSON.stringify(initial.nav) ===
         JSON.stringify(['计时', '常做事项', '记录']),
-      '顶部导航文案为计时、常做事项、记录',
+      '底部导航文案为计时、常做事项、记录',
+    );
+    check(
+      initial.navFixed && initial.navAtBottom && initial.brandCentered,
+      '三个导航按钮固定在屏幕底端且“计时本”居中',
     );
 
     const durationResult = await evaluate(`(() => {
@@ -756,10 +768,18 @@ async function run() {
       await delay(80);
       const mobileLayout = await evaluate(`(() => {
         const dateInputs = [...document.querySelectorAll('input[type="time"]')];
+        const nav = document.querySelector('.site-nav');
+        const brand = document.querySelector('.brand');
+        const navBounds = nav?.getBoundingClientRect();
+        const brandBounds = brand?.getBoundingClientRect();
         return {
           viewport: window.innerWidth,
           pageWidth: document.documentElement.scrollWidth,
           headingVisible: Boolean(document.querySelector('h1')?.offsetHeight),
+          navFixedAtBottom: nav ? getComputedStyle(nav).position === 'fixed' : false,
+          navAtViewportBottom: Boolean(navBounds) && Math.abs(window.innerHeight - navBounds.bottom) <= 1,
+          brandCentered: Boolean(brandBounds) &&
+            Math.abs((brandBounds.left + brandBounds.right) / 2 - window.innerWidth / 2) <= 1,
           dateInputsContained: dateInputs.every((input) => {
             const inputBounds = input.getBoundingClientRect();
             const fieldBounds = input.closest('.field').getBoundingClientRect();
@@ -794,11 +814,14 @@ async function run() {
       check(
         mobileLayout.headingVisible &&
           mobileLayout.pageWidth <= mobileLayout.viewport &&
+          mobileLayout.navFixedAtBottom &&
+          mobileLayout.navAtViewportBottom &&
+          mobileLayout.brandCentered &&
           mobileLayout.dateInputsContained &&
           mobileLayout.dateInputsShareRow &&
           mobileLayout.dateInputsSizedAndCentered &&
           mobileLayout.habitPicksCompactAndMuted,
-        `390px 移动端布局正常，时间居中且快捷按钮更小更淡（${route.hash}）`,
+        `390px 移动端底栏固定、品牌居中且内容正常（${route.hash}）`,
       );
 
       if (process.env.E2E_SCREENSHOT_DIR) {
