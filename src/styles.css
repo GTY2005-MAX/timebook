@@ -493,6 +493,12 @@ select:disabled {
   min-width: 0;
 }
 
+.habit-picks > button {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
 .habit-pick {
   min-height: 32px;
   max-width: 100%;

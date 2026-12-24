@@ -890,6 +890,8 @@ async function run() {
         buttons: [...document.querySelectorAll('.habit-picks > button')].map((item) => ({
           name: item.textContent?.trim(),
           add: item.classList.contains('habit-add'),
+          userSelect: getComputedStyle(item).userSelect,
+          webkitUserSelect: getComputedStyle(item).getPropertyValue('-webkit-user-select'),
         })),
       };
     })()`);
@@ -898,8 +900,13 @@ async function run() {
         timerWithHabits.buttons.length === 3 &&
         timerWithHabits.buttons[0].name === '写周报' &&
         timerWithHabits.buttons[1].name === '阅读资料' &&
-        timerWithHabits.buttons[2].add,
-      '新增和编辑后的事项继续以快捷按钮显示，加号位于末尾',
+        timerWithHabits.buttons[2].add &&
+        timerWithHabits.buttons.every(
+          (button) =>
+            button.userSelect === 'none' &&
+            button.webkitUserSelect === 'none',
+        ),
+      '常做事项与加号按钮位于快捷区且禁止长按选择文字',
     );
     const timerOrder = await evaluate(`(() => {
       const selectors = [
@@ -1668,7 +1675,8 @@ async function run() {
               return button.getBoundingClientRect().height <= 34 &&
                 parseFloat(buttonStyle.fontSize) <= 12.5 &&
                 buttonStyle.backgroundColor !== inputStyle.backgroundColor &&
-                buttonStyle.color !== inputStyle.color;
+                buttonStyle.color !== inputStyle.color &&
+                buttonStyle.userSelect === 'none';
             });
           })(),
         };
