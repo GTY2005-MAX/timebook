@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import Toast from '../components/Toast';
 import { useTimebook } from '../context';
 import { downloadExport } from '../lib/export';
 import type { ExportFormat } from '../lib/export';
@@ -136,11 +137,7 @@ export default function RecordsPage() {
         </div>
       )}
 
-      {exportNotice && (
-        <div className="toast" role="status" aria-live="polite">
-          {exportNotice}
-        </div>
-      )}
+      {exportNotice && <Toast>{exportNotice}</Toast>}
     </section>
   );
 }

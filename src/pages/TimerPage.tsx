@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import Toast from '../components/Toast';
 import { useTimebook } from '../context';
 import { createId } from '../lib/storage';
 import {
@@ -233,11 +234,7 @@ export default function TimerPage() {
         </div>
       </form>
 
-      {showSuccess && (
-        <div className="toast" role="status" aria-live="polite">
-          已记录
-        </div>
-      )}
+      {showSuccess && <Toast>已记录</Toast>}
     </section>
   );
 }

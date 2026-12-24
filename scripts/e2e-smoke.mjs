@@ -281,9 +281,10 @@ async function run() {
       const brand = document.querySelector('.brand');
       const navBounds = nav?.getBoundingClientRect();
       const brandBounds = brand?.getBoundingClientRect();
+      const activeHeading = document.querySelector('.page-panel[data-active="true"] h1');
       return {
-        heading: document.querySelector('h1')?.textContent,
-        headingHidden: document.querySelector('h1')?.classList.contains('sr-only'),
+        heading: activeHeading?.textContent,
+        headingHidden: activeHeading?.classList.contains('sr-only'),
         activityLabelHidden: document.querySelector('label[for="activity"]')?.classList.contains('sr-only'),
         detailLabelHidden: document.querySelector('label[for="detail"]')?.classList.contains('sr-only'),
         durationLabelRemoved: !document.querySelector('.duration-panel__label'),
@@ -406,11 +407,11 @@ async function run() {
       location.hash = '#/habits';
     })()`);
     await waitFor(
-      "document.querySelector('h1')?.textContent === '常做事项'",
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '常做事项'",
       '未进入常做事项页',
     );
     const habitsShell = await evaluate(`({
-      headingHidden: document.querySelector('h1')?.classList.contains('sr-only'),
+      headingHidden: document.querySelector('.page-panel[data-active="true"] h1')?.classList.contains('sr-only'),
       pageHeadingRemoved: !document.querySelector('.page-heading'),
       newHabitLabelHidden: document.querySelector('label[for="new-habit"]')?.classList.contains('sr-only'),
       sectionHeadingRemoved: !document.querySelector('.section-heading'),
@@ -477,7 +478,7 @@ async function run() {
 
     await evaluate("location.hash = '#/'");
     await waitFor(
-      "document.querySelector('h1')?.textContent === '时间记录'",
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '时间记录'",
       '未返回计时页',
     );
     const timerWithHabits = await evaluate(`(() => {
@@ -604,7 +605,7 @@ async function run() {
 
     await evaluate("location.hash = '#/habits'");
     await waitFor(
-      "document.querySelector('h1')?.textContent === '常做事项'",
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '常做事项'",
       '未进入常做事项页进行删除',
     );
     await evaluate(`(() => {
@@ -630,11 +631,11 @@ async function run() {
 
     await evaluate("location.hash = '#/records'");
     await waitFor(
-      "document.querySelector('h1')?.textContent === '全部记录'",
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '全部记录'",
       '未进入记录页',
     );
     const recordsShell = await evaluate(`({
-      headingHidden: document.querySelector('h1')?.classList.contains('sr-only'),
+      headingHidden: document.querySelector('.page-panel[data-active="true"] h1')?.classList.contains('sr-only'),
       pageHeadingRemoved: !document.querySelector('.page-heading'),
       exportVisible: Boolean(document.querySelector('.export-bar')),
     })`);
@@ -783,21 +784,28 @@ async function run() {
     ];
     for (const route of mobileRoutes) {
       await evaluate(`location.hash = ${JSON.stringify(route.hash)}`);
-      await delay(80);
+      await delay(340);
       const mobileLayout = await evaluate(`(() => {
         const dateInputs = [...document.querySelectorAll('input[type="time"]')];
         const nav = document.querySelector('.site-nav');
         const brand = document.querySelector('.brand');
         const navBounds = nav?.getBoundingClientRect();
         const brandBounds = brand?.getBoundingClientRect();
+        const page = document.querySelector('.page');
+        const activePanel = document.querySelector('.page-panel[data-active="true"]');
+        const pageBounds = page?.getBoundingClientRect();
+        const activePanelBounds = activePanel?.getBoundingClientRect();
         return {
           viewport: window.innerWidth,
           pageWidth: document.documentElement.scrollWidth,
-          headingVisible: Boolean(document.querySelector('h1')?.offsetHeight),
+          headingVisible: Boolean(document.querySelector('.page-panel[data-active="true"] h1')?.offsetHeight),
           navFixedAtBottom: nav ? getComputedStyle(nav).position === 'fixed' : false,
           navAtViewportBottom: Boolean(navBounds) && Math.abs(window.innerHeight - navBounds.bottom) <= 1,
           brandCentered: Boolean(brandBounds) &&
             Math.abs((brandBounds.left + brandBounds.right) / 2 - window.innerWidth / 2) <= 1,
+          activePanelAligned: Boolean(pageBounds && activePanelBounds) &&
+            Math.abs(activePanelBounds.left - pageBounds.left) <= 1 &&
+            Math.abs(activePanelBounds.width - pageBounds.width) <= 1,
           dateInputsContained: dateInputs.every((input) => {
             const inputBounds = input.getBoundingClientRect();
             const fieldBounds = input.closest('.field').getBoundingClientRect();
@@ -841,6 +849,7 @@ async function run() {
           mobileLayout.navFixedAtBottom &&
           mobileLayout.navAtViewportBottom &&
           mobileLayout.brandCentered &&
+          mobileLayout.activePanelAligned &&
           mobileLayout.dateInputsContained &&
           mobileLayout.dateInputsShareRow &&
           mobileLayout.dateInputsSizedAndCentered &&
@@ -866,8 +875,9 @@ async function run() {
     }
 
     async function swipe(deltaX, deltaY = 0, targetSelector = '.page') {
-      await evaluate(`(() => {
+      const observed = await evaluate(`(() => {
         const surface = document.querySelector(${JSON.stringify(targetSelector)});
+        const track = document.querySelector('.page-track');
         const startX = 320;
         const startY = 300;
         const init = (x, y, buttons) => ({
@@ -884,57 +894,104 @@ async function run() {
         });
         surface.dispatchEvent(new PointerEvent('pointerdown', init(startX, startY, 1)));
         surface.dispatchEvent(new PointerEvent(
+          'pointermove',
+          init(startX + ${deltaX / 2}, startY + ${deltaY / 2}, 1),
+        ));
+        surface.dispatchEvent(new PointerEvent(
+          'pointermove',
+          init(startX + ${deltaX}, startY + ${deltaY}, 1),
+        ));
+        const observed = {
+          dragging: track?.classList.contains('is-dragging') ?? false,
+          transform: track?.style.transform ?? '',
+          hash: location.hash,
+        };
+        surface.dispatchEvent(new PointerEvent(
           'pointerup',
           init(startX + ${deltaX}, startY + ${deltaY}, 0),
         ));
+        return observed;
       })()`);
-      await delay(100);
+      await delay(340);
+      return observed;
     }
 
-    await swipe(-120);
+    const boundaryRight = await swipe(120);
     check(
-      (await evaluate('location.hash')) === '#/records',
-      '记录页继续向左滑不会越出最后一个页面',
+      (await evaluate('location.hash')) === '#/records' &&
+        boundaryRight.dragging,
+      '记录页继续向右滑有阻尼并回弹，不会越界',
     );
-    await swipe(120);
+    const recordToHabits = await swipe(-120);
     await waitFor(
-      "document.querySelector('h1')?.textContent === '常做事项'",
-      '右滑未返回常做事项页',
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '常做事项'",
+      '记录页左滑未进入常做事项页',
     );
-    await swipe(120);
-    await waitFor(
-      "document.querySelector('h1')?.textContent === '时间记录'",
-      '再次右滑未返回计时页',
+    check(
+      recordToHabits.dragging &&
+        recordToHabits.transform.includes('- 120px') &&
+        recordToHabits.hash === '#/records',
+      '手指拖动时页面实时跟手移动，松手前不提前切换路由',
     );
-    check(true, '向右滑依次切换到上一页');
+    check(
+      (await evaluate('location.hash')) === '#/habits',
+      '向左滑从记录页返回常做事项页',
+    );
 
-    await swipe(120);
-    check(
-      (await evaluate('location.hash')) === '#/',
-      '计时页继续向右滑不会越出第一个页面',
+    await swipe(-120);
+    await waitFor(
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '时间记录'",
+      '常做事项页左滑未返回计时页',
     );
-    await swipe(-15, -120);
     check(
       (await evaluate('location.hash')) === '#/',
+      '向左滑从常做事项页返回计时页',
+    );
+
+    const boundaryLeft = await swipe(-120);
+    check(
+      (await evaluate('location.hash')) === '#/' &&
+        boundaryLeft.dragging,
+      '计时页继续向左滑有阻尼并回弹，不会越界',
+    );
+    const verticalGesture = await swipe(15, -120);
+    check(
+      (await evaluate('location.hash')) === '#/' &&
+        !verticalGesture.dragging,
       '主要方向为上下滚动时不会误触页面切换',
     );
-    await swipe(-120, 0, '#activity');
+    const inputGesture = await swipe(120, 0, '#activity');
     check(
-      (await evaluate('location.hash')) === '#/',
+      (await evaluate('location.hash')) === '#/' &&
+        !inputGesture.dragging,
       '从输入框开始的横向滑动不会误触页面切换',
     );
 
-    await swipe(-120);
+    const timerToHabits = await swipe(120);
     await waitFor(
-      "document.querySelector('h1')?.textContent === '常做事项'",
-      '左滑未进入常做事项页',
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '常做事项'",
+      '计时页右滑未进入常做事项页',
     );
-    await swipe(-120);
+    check(
+      timerToHabits.dragging &&
+        timerToHabits.transform.includes('+ 120px') &&
+        timerToHabits.hash === '#/',
+      '计时页右滑时下一页从左侧实时跟手进入',
+    );
+    check(
+      (await evaluate('location.hash')) === '#/habits',
+      '向右滑从计时页进入常做事项页',
+    );
+
+    await swipe(120);
     await waitFor(
-      "document.querySelector('h1')?.textContent === '全部记录'",
-      '再次左滑未进入记录页',
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '全部记录'",
+      '常做事项页右滑未进入记录页',
     );
-    check(true, '向左滑依次切换到下一页');
+    check(
+      (await evaluate('location.hash')) === '#/records',
+      '向右滑从常做事项页进入记录页',
+    );
 
     await page.send('Emulation.setDeviceMetricsOverride', {
       width: 320,
@@ -943,7 +1000,7 @@ async function run() {
       mobile: true,
     });
     await evaluate("location.hash = '#/'");
-    await delay(80);
+    await delay(340);
     const compactLayout = await evaluate(`(() => {
       const dateInputs = [...document.querySelectorAll('input[type="time"]')];
       return {
