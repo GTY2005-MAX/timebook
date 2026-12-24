@@ -76,8 +76,36 @@ class CdpClient {
 
   async connect() {
     await new Promise((resolve, reject) => {
-      this.socket.addEventListener('open', resolve, { once: true });
-      this.socket.addEventListener('error', reject, { once: true });
+      const handleOpen = () => {
+        cleanup();
+        resolve();
+      };
+      const handleError = () => {
+        cleanup();
+        reject(new Error('无法连接浏览器调试端口'));
+      };
+      const handleClose = () => {
+        cleanup();
+        reject(new Error('浏览器调试连接在就绪前关闭'));
+      };
+      const cleanup = () => {
+        this.socket.removeEventListener('open', handleOpen);
+        this.socket.removeEventListener('error', handleError);
+        this.socket.removeEventListener('close', handleClose);
+      };
+
+      this.socket.addEventListener('open', handleOpen);
+      this.socket.addEventListener('error', handleError);
+      this.socket.addEventListener('close', handleClose);
+    });
+    this.socket.addEventListener('close', (event) => {
+      const error = new Error(
+        `浏览器调试连接已关闭（代码 ${event.code}）`,
+      );
+      for (const handler of this.pending.values()) {
+        handler.reject(error);
+      }
+      this.pending.clear();
     });
 
     this.socket.addEventListener('message', (event) => {
@@ -156,8 +184,14 @@ async function run() {
     [
       '--headless=new',
       '--disable-gpu',
+      '--disable-software-rasterizer',
+      '--disable-dev-shm-usage',
+      // 受限的 Windows 环境可能无法启动独立 GPU 子进程。
+      '--in-process-gpu',
+      '--no-sandbox',
       '--no-first-run',
       '--no-default-browser-check',
+      '--remote-allow-origins=*',
       `--remote-debugging-port=${debugPort}`,
       `--user-data-dir=${profileDir}`,
       'about:blank',
