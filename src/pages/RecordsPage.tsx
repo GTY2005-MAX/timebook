@@ -52,13 +52,9 @@ export default function RecordsPage() {
 
   return (
     <section aria-labelledby="records-title">
-      <div className="page-heading">
-        <p className="eyebrow">时间档案</p>
-        <h1 id="records-title">全部记录</h1>
-        <p className="page-intro">
-          按开始时间从新到旧排列，共 {sortedRecords.length} 条记录。
-        </p>
-      </div>
+      <h1 id="records-title" className="sr-only">
+        全部记录
+      </h1>
 
       <div className="export-bar card">
         <div>
@@ -122,7 +118,7 @@ export default function RecordsPage() {
               <h2 className="record-card__activity">{record.activity}</h2>
 
               <div className="record-card__detail">
-                <h3>具体怎么做</h3>
+                <h3 className="sr-only">具体怎么做</h3>
                 <p>{record.detail || '（未填写）'}</p>
               </div>
 

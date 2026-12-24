@@ -46,8 +46,9 @@ export default function TimerPage() {
       return;
     }
 
-    if (!activity) {
-      setFormError('请选择做了什么事情');
+    const cleanedActivity = activity.trim();
+    if (!cleanedActivity) {
+      setFormError('请填写做了什么事情');
       return;
     }
 
@@ -55,7 +56,7 @@ export default function TimerPage() {
       id: createId(),
       startTime,
       endTime,
-      activity,
+      activity: cleanedActivity,
       detail: detail.trim(),
       durationMinutes: durationMinutes ?? 0,
       createdAt: new Date().toISOString(),
@@ -121,8 +122,8 @@ export default function TimerPage() {
         <div
           className={`duration-panel${isEarlier ? ' duration-panel--error' : ''}`}
           aria-live="polite"
+          aria-label="总时长"
         >
-          <span className="duration-panel__label">总时长</span>
           {isEarlier ? (
             <strong id="time-error" className="error-text">
               结束时间不能早于开始时间
@@ -140,43 +141,53 @@ export default function TimerPage() {
 
         <div className="field">
           <div className="field__label-row">
-            <label htmlFor="activity">做了什么事情</label>
+            <label className="sr-only" htmlFor="activity">
+              做了什么事情
+            </label>
             <Link className="text-link" to="/habits">
               管理常做事项
             </Link>
           </div>
-          <select
+          <input
             id="activity"
+            type="text"
+            list="habit-options"
             value={activity}
+            maxLength={80}
+            autoComplete="off"
+            placeholder={
+              habits.length === 0 ? '输入做了什么事情' : '选择或输入事项'
+            }
             onChange={(event) => {
               setActivity(event.target.value);
               setFormError('');
             }}
-            disabled={habits.length === 0}
-            aria-describedby={habits.length === 0 ? 'habit-empty-note' : undefined}
-          >
-            <option value="">
-              {habits.length === 0 ? '暂无可选事项' : '请选择常做事项'}
-            </option>
+            aria-describedby="activity-help"
+          />
+          <datalist id="habit-options">
             {habits.map((habit) => (
-              <option key={habit.id} value={habit.name}>
-                {habit.name}
-              </option>
+              <option key={habit.id} value={habit.name} />
             ))}
-          </select>
-          {habits.length === 0 && (
-            <p id="habit-empty-note" className="field-help">
-              还没有常做事项，请先
-              <Link className="inline-link" to="/habits">
-                添加常做事项
-              </Link>
-              。
-            </p>
-          )}
+          </datalist>
+          <p id="activity-help" className="field-help">
+            {habits.length === 0 ? (
+              <>
+                可直接输入事项，或先
+                <Link className="inline-link" to="/habits">
+                  添加常做事项
+                </Link>
+                方便后续选择。
+              </>
+            ) : (
+              '可直接输入，也可从已添加的常做事项中选择。'
+            )}
+          </p>
         </div>
 
         <div className="field">
-          <label htmlFor="detail">具体怎么做</label>
+          <label className="sr-only" htmlFor="detail">
+            具体怎么做
+          </label>
           <textarea
             id="detail"
             value={detail}

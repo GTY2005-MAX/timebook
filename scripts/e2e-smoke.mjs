@@ -275,20 +275,37 @@ async function run() {
     const initial = await evaluate(`(() => {
       const start = document.querySelector('#start-time');
       const end = document.querySelector('#end-time');
+      const activity = document.querySelector('#activity');
+      const durationPanel = document.querySelector('.duration-panel');
       return {
         heading: document.querySelector('h1')?.textContent,
         headingHidden: document.querySelector('h1')?.classList.contains('sr-only'),
+        activityLabelHidden: document.querySelector('label[for="activity"]')?.classList.contains('sr-only'),
+        detailLabelHidden: document.querySelector('label[for="detail"]')?.classList.contains('sr-only'),
+        durationLabelRemoved: !document.querySelector('.duration-panel__label'),
+        durationPanelLabel: durationPanel?.getAttribute('aria-label'),
         hash: location.hash,
         startType: start?.type,
         endType: end?.type,
         startValue: start?.value,
         endValue: end?.value,
+        activityTag: activity?.tagName,
+        activityType: activity?.type,
+        activityList: activity?.getAttribute('list'),
+        activityDisabled: activity?.disabled,
         nav: [...document.querySelectorAll('.site-nav__link')].map((node) => node.textContent?.trim()),
       };
     })()`);
     check(
       initial.heading === '时间记录' && initial.headingHidden,
       '计时页删除可见标题并直接显示表单',
+    );
+    check(
+      initial.activityLabelHidden &&
+        initial.detailLabelHidden &&
+        initial.durationLabelRemoved &&
+        initial.durationPanelLabel === '总时长',
+      '计时页事项、做法与总时长仅保留无障碍名称而不显示文案',
     );
     check(
       initial.hash === '#/' || initial.hash === '',
@@ -302,6 +319,13 @@ async function run() {
     check(
       Boolean(initial.startValue) && initial.startValue === initial.endValue,
       '开始和结束时间默认初始化为同一当前时间',
+    );
+    check(
+      initial.activityTag === 'INPUT' &&
+        initial.activityType === 'text' &&
+        initial.activityList === 'habit-options' &&
+        !initial.activityDisabled,
+      '没有常做事项时仍可直接输入事项',
     );
     await delay(1_100);
     const endAfterWait = await evaluate(
@@ -361,6 +385,21 @@ async function run() {
       "document.querySelector('h1')?.textContent === '常做事项'",
       '未进入常做事项页',
     );
+    const habitsShell = await evaluate(`({
+      headingHidden: document.querySelector('h1')?.classList.contains('sr-only'),
+      pageHeadingRemoved: !document.querySelector('.page-heading'),
+      newHabitLabelHidden: document.querySelector('label[for="new-habit"]')?.classList.contains('sr-only'),
+      sectionHeadingRemoved: !document.querySelector('.section-heading'),
+      backLinkRemoved: ![...document.querySelectorAll('a')].some((link) => link.textContent?.trim() === '返回计时'),
+    })`);
+    check(
+      habitsShell.headingHidden &&
+        habitsShell.pageHeadingRemoved &&
+        habitsShell.newHabitLabelHidden &&
+        habitsShell.sectionHeadingRemoved &&
+        habitsShell.backLinkRemoved,
+      '常做事项页删除页头、返回按钮、列表标题与新增标签的可见文案',
+    );
 
     async function addHabit(name) {
       await evaluate(`(() => {
@@ -418,15 +457,22 @@ async function run() {
       '未返回计时页',
     );
     const timerWithHabits = await evaluate(`(() => {
-      const options = [...document.querySelectorAll('#activity option')].map((item) => ({
-        value: item.value,
-        text: item.textContent?.trim(),
-      }));
-      return options;
+      const input = document.querySelector('#activity');
+      return {
+        tag: input?.tagName,
+        type: input?.type,
+        list: input?.getAttribute('list'),
+        disabled: input?.disabled,
+        options: [...document.querySelectorAll('#habit-options option')].map((item) => item.value),
+      };
     })()`);
     check(
-      timerWithHabits.some((item) => item.value === '写周报'),
-      '新增常做事项后计时页下拉框可立即选择',
+      timerWithHabits.tag === 'INPUT' &&
+        timerWithHabits.type === 'text' &&
+        timerWithHabits.list === 'habit-options' &&
+        !timerWithHabits.disabled &&
+        timerWithHabits.options.includes('写周报'),
+      '新增常做事项后可作为输入候选立即选择',
     );
 
     await evaluate(`(() => {
@@ -439,10 +485,7 @@ async function run() {
       };
       setInput('#start-time', '2026-03-14T09:30');
       setInput('#end-time', '2026-03-14T10:45');
-      const select = document.querySelector('#activity');
-      const selectSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set;
-      selectSetter.call(select, '写周报');
-      select.dispatchEvent(new Event('change', { bubbles: true }));
+      setInput('#activity', '写周报（临时补充）');
       const detail = document.querySelector('#detail');
       const textSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
       textSetter.call(detail, '<script>alert(1)</script>\\n第二行 & "引用"');
@@ -473,9 +516,9 @@ async function run() {
     );
     check(
       afterRecord.stored.length === 1 &&
-        afterRecord.stored[0].activity === '写周报' &&
+        afterRecord.stored[0].activity === '写周报（临时补充）' &&
         afterRecord.stored[0].durationMinutes === 75,
-      '记录写入 timebook.records.v1 且时长与数据模型正确',
+      '自由输入的事项写入 timebook.records.v1 且时长与数据模型正确',
     );
 
     await evaluate("location.hash = '#/habits'");
@@ -500,7 +543,7 @@ async function run() {
     );
     check(
       !afterHabitDelete.habits.includes('写周报') &&
-        afterHabitDelete.records[0]?.activity === '写周报',
+        afterHabitDelete.records[0]?.activity === '写周报（临时补充）',
       '删除常做事项不会破坏已有记录',
     );
 
@@ -509,19 +552,32 @@ async function run() {
       "document.querySelector('h1')?.textContent === '全部记录'",
       '未进入记录页',
     );
+    const recordsShell = await evaluate(`({
+      headingHidden: document.querySelector('h1')?.classList.contains('sr-only'),
+      pageHeadingRemoved: !document.querySelector('.page-heading'),
+      exportVisible: Boolean(document.querySelector('.export-bar')),
+    })`);
+    check(
+      recordsShell.headingHidden &&
+        recordsShell.pageHeadingRemoved &&
+        recordsShell.exportVisible,
+      '记录页删除页头文案并直接显示导出与记录区域',
+    );
     const recordView = await evaluate(`({
       date: document.querySelector('.record-card__date')?.textContent?.trim(),
       time: document.querySelector('.record-card__time')?.textContent?.trim(),
       activity: document.querySelector('.record-card__activity')?.textContent?.trim(),
       duration: document.querySelector('.duration-badge')?.textContent?.trim(),
       detail: document.querySelector('.record-card__detail p')?.textContent,
+      detailHeadingHidden: document.querySelector('.record-card__detail h3')?.classList.contains('sr-only'),
     })`);
     check(recordView.date === '2026年3月14日', '记录页日期格式为“2026年3月14日”');
     check(recordView.time === '09:30-10:45', '记录页使用 24 小时制显示起止时间');
     check(
-      recordView.activity === '写周报' &&
+      recordView.activity === '写周报（临时补充）' &&
         recordView.duration === '1小时15分钟' &&
-        recordView.detail === '<script>alert(1)</script>\n第二行 & "引用"',
+        recordView.detail === '<script>alert(1)</script>\n第二行 & "引用"' &&
+        recordView.detailHeadingHidden,
       '记录页正确显示事项、时长与多行具体做法',
     );
 
@@ -590,7 +646,7 @@ async function run() {
       };
     })()`);
     check(
-      parsedHtml.activity === '写周报' &&
+      parsedHtml.activity === '写周报（临时补充）' &&
         parsedHtml.duration === '1小时15分钟' &&
         parsedHtml.detailText ===
           '<script>alert(1)</script>第二行 & "引用"' &&
@@ -608,7 +664,7 @@ async function run() {
     })`);
     check(
       persisted.cards === 1 &&
-        persisted.activity === '写周报' &&
+        persisted.activity === '写周报（临时补充）' &&
         JSON.stringify(persisted.habits) === JSON.stringify(['阅读资料']),
       '刷新页面后记录与常做事项仍从 localStorage 恢复',
     );

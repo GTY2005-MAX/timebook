@@ -172,38 +172,12 @@ p {
   margin: 0;
 }
 
-.page-heading {
-  margin-bottom: var(--space-6);
-}
-
-.page-heading--with-action {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.eyebrow {
-  margin: 0 0 6px;
-  color: var(--color-accent);
-  font-size: 12px;
-  font-weight: 750;
-  letter-spacing: 0.14em;
-}
-
 h1 {
   margin: 0;
   font-size: clamp(28px, 6vw, 36px);
   font-weight: 720;
   letter-spacing: -0.025em;
   line-height: 1.24;
-}
-
-.page-intro {
-  max-width: 610px;
-  margin: 10px 0 0;
-  color: var(--color-muted);
-  font-size: 15px;
 }
 
 .card {
@@ -242,7 +216,7 @@ h1 {
 .field__label-row {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: var(--space-3);
 }
 
@@ -348,12 +322,6 @@ select:disabled {
 .duration-panel--error {
   border-color: #efc9c5;
   background: var(--color-danger-soft);
-}
-
-.duration-panel__label {
-  color: var(--color-text-soft);
-  font-size: 14px;
-  font-weight: 620;
 }
 
 .duration-panel__value {
@@ -505,24 +473,6 @@ select:disabled {
 .add-habit__error {
   align-self: center;
   margin-left: var(--space-1);
-}
-
-.section-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  margin-bottom: var(--space-3);
-}
-
-.section-heading h2 {
-  margin: 0;
-  font-size: 16px;
-}
-
-.count-label {
-  color: var(--color-muted);
-  font-size: 13px;
 }
 
 .habit-list {
@@ -734,19 +684,6 @@ select:disabled {
   .page {
     padding-top: var(--space-6);
     padding-bottom: var(--space-10);
-  }
-
-  .page-heading {
-    margin-bottom: var(--space-5);
-  }
-
-  .page-heading--with-action {
-    align-items: flex-end;
-  }
-
-  .page-heading--with-action .button {
-    min-height: 38px;
-    padding-inline: 12px;
   }
 
   .form-stack {

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link } from 'react-router-dom';
 import { useTimebook } from '../context';
 import { createId } from '../lib/storage';
 import type { Habit } from '../types';
@@ -101,22 +100,15 @@ export default function HabitsPage() {
 
   return (
     <section aria-labelledby="habits-title">
-      <div className="page-heading page-heading--with-action">
-        <div>
-          <p className="eyebrow">常用选项</p>
-          <h1 id="habits-title">常做事项</h1>
-          <p className="page-intro">
-            把经常记录的事情放在这里，计时时就能直接选择。
-          </p>
-        </div>
-        <Link className="button button--secondary" to="/">
-          返回计时
-        </Link>
-      </div>
+      <h1 id="habits-title" className="sr-only">
+        常做事项
+      </h1>
 
       <form className="card add-habit" onSubmit={handleAdd} noValidate>
         <div className="field add-habit__field">
-          <label htmlFor="new-habit">新增常做事项</label>
+          <label className="sr-only" htmlFor="new-habit">
+            新增常做事项
+          </label>
           <input
             id="new-habit"
             type="text"
@@ -142,18 +134,13 @@ export default function HabitsPage() {
         )}
       </form>
 
-      <div className="section-heading">
-        <h2>已保存的事项</h2>
-        <span className="count-label">{habits.length} 项</span>
-      </div>
-
       {habits.length === 0 ? (
         <div className="empty-state">
           <p>还没有常做事项</p>
           <span>在上方输入名称，添加第一项。</span>
         </div>
       ) : (
-        <ul className="habit-list">
+        <ul className="habit-list" aria-label="已保存的常做事项">
           {habits.map((habit) => (
             <li className="habit-row" key={habit.id}>
               {editingId === habit.id ? (
