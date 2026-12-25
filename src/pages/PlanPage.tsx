@@ -1,5 +1,4 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Button } from '../components/Button';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -72,15 +71,10 @@ export default function PlanPage() {
   const [pendingDate, setPendingDate] = useState<string | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
   const [entering, setEntering] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<{
-    id: string;
-    shift: number;
-  } | null>(null);
   const [notice, setNotice] = useState('');
   const noticeTimer = useRef<number | null>(null);
   const clearRef = useRef<HTMLButtonElement>(null);
   const lastDiscard = useRef(discardPlanRequest);
-  const removalRef = useRef<string | null>(null);
   const isPlan = location.pathname === '/plans';
   const saved = useMemo(() => plans.find((plan) => plan.date === date), [date, plans]);
   const dirty = useMemo(() => signature(rows), [rows]) !==
@@ -106,32 +100,12 @@ export default function PlanPage() {
     const next = fromPlan(plans.find((plan) => plan.date === date));
     reset(next);
   }, [date, discardPlanRequest, plans]);
-  useEffect(() => {
-    if (!isPlan || !entering) return;
-    const frame = window.requestAnimationFrame(() => {
-      const group = document.getElementById(`plan-row-group-${entering}`);
-      const add = group?.querySelector<HTMLElement>('.plan-row__add');
-      add?.scrollIntoView({
-        block: 'nearest',
-        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
-          ? 'auto'
-          : 'smooth',
-      });
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [entering, isPlan]);
 
   function reset(next: Row[]) {
-    removalRef.current = null;
-    document.querySelector('.plan-rows')?.classList.remove('is-removing');
-    document.querySelectorAll('.plan-row.is-removing').forEach((card) => {
-      card.classList.remove('is-removing');
-    });
     setRows(next);
     setActiveId(next[next.length - 1]?.id ?? '');
     setErrors({});
     setEntering(null);
-    setRemoving(null);
   }
 
   function toast(message: string) {
@@ -177,42 +151,6 @@ export default function PlanPage() {
   }
 
   function remove(id: string) {
-    if (removalRef.current) return;
-    const group = document.getElementById(`plan-row-group-${id}`);
-    const rowsElement = group?.closest('.plan-rows');
-    const card = group?.querySelector<HTMLElement>('.plan-row');
-    if (!group || !rowsElement || !card) return;
-    const groupElement = group;
-    const rowsContainer = rowsElement;
-    const cardElement = card;
-    removalRef.current = id;
-    rowsContainer.classList.add('is-removing');
-    cardElement.classList.add('is-removing');
-    if (entering === id) setEntering(null);
-
-    function exitDone(event: AnimationEvent) {
-      if (event.target !== cardElement || event.animationName !== 'plan-row-collapse') return;
-      cardElement.removeEventListener('animationend', exitDone);
-      if (removalRef.current !== id) return;
-      if (rows.length === 1) {
-        finishRemove(id);
-        return;
-      }
-      const targetIndex = rows.findIndex((row) => row.id === id);
-      const hasFollowing = targetIndex >= 0 && targetIndex < rows.length - 1;
-      const gap = Number.parseFloat(getComputedStyle(rowsContainer).rowGap) || 0;
-      const measuredElement = hasFollowing ? groupElement : cardElement;
-      const height = measuredElement.getBoundingClientRect().height;
-      setRemoving({ id, shift: -(height + gap) });
-    }
-
-    cardElement.addEventListener('animationend', exitDone);
-  }
-
-  function finishRemove(id: string) {
-    if (removalRef.current !== id) return;
-    removalRef.current = null;
-    document.querySelector('.plan-rows')?.classList.remove('is-removing');
     const index = rows.findIndex((row) => row.id === id);
     const remaining = rows.filter((row) => row.id !== id);
     const next = inherits(remaining.length ? remaining : [blank()]);
@@ -223,8 +161,7 @@ export default function PlanPage() {
       delete copy[id];
       return copy;
     });
-    setRemoving(null);
-    if (rows.length === 1) setEntering(next[0].id);
+    if (entering === id) setEntering(null);
   }
 
   function addAfter(id: string) {
@@ -257,7 +194,6 @@ export default function PlanPage() {
   }
 
   function save() {
-    if (removalRef.current) return;
     const found: Record<string, string> = {};
     const items: PlanItem[] = [];
     rows.forEach((row) => {
@@ -292,9 +228,6 @@ export default function PlanPage() {
   }
 
   const active = rows.find((row) => row.id === activeId) ?? rows[rows.length - 1];
-  const removingIndex = removing
-    ? rows.findIndex((row) => row.id === removing.id)
-    : -1;
 
   return (
     <section className="page-content plan-page" aria-labelledby="plan-title">
@@ -323,54 +256,27 @@ export default function PlanPage() {
         />
       </div>
       <div className="scroll-box plan-editor-scroll">
-        <div className={`plan-rows${removing ? ' is-removing' : ''}`}>
+        <div className="plan-rows">
           {rows.map((row, index) => {
             const error = errors[row.id];
-            const isRemoving = removing?.id === row.id;
-            const shiftsUp =
-              Boolean(removing) &&
-              rows.length > 1 &&
-              (index > removingIndex ||
-                (isRemoving && removingIndex === rows.length - 1));
             return (
               <div
-                id={`plan-row-group-${row.id}`}
-                className={`plan-row-group${
-                  shiftsUp ? ' is-shifting-up' : ''
-                }`}
+                className="plan-row-group"
                 key={row.id}
-                style={shiftsUp && removing
-                  ? ({
-                      '--plan-row-shift': `${removing.shift}px`,
-                    } as CSSProperties)
-                  : undefined}
                 onFocus={() => setActiveId(row.id)}
-                onAnimationEnd={(event) => {
-                  if (event.target !== event.currentTarget || !removing) return;
-                  const immediateFollower = index === removingIndex + 1;
-                  const finalFollower =
-                    isRemoving && removingIndex === rows.length - 1;
-                  if (
-                    shiftsUp &&
-                    (immediateFollower || finalFollower)
-                  ) finishRemove(removing.id);
-                }}
               >
                 <article
                   className={`plan-row card${active?.id === row.id ? ' is-active' : ''}${
                     entering === row.id ? ' is-entering' : ''
-                  }${
-                    isRemoving ? ' is-removing' : ''
                   }`}
                   onAnimationEnd={(event) => {
-                    if (event.target !== event.currentTarget) return;
-                    if (entering === row.id) {
-                      const input = document.getElementById(`${row.id}-activity`);
-                      if (input instanceof HTMLInputElement) {
-                        input.focus({ preventScroll: true });
-                      }
-                      setEntering(null);
+                    if (event.target !== event.currentTarget || entering !== row.id) return;
+                    const input = document.getElementById(`${row.id}-activity`);
+                    if (input instanceof HTMLInputElement) {
+                      input.closest('.plan-row')?.scrollIntoView({ block: 'nearest' });
+                      input.focus({ preventScroll: true });
                     }
+                    setEntering(null);
                   }}
                 >
                   <div className="plan-row__fields">
