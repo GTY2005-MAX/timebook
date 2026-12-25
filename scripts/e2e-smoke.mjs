@@ -2569,6 +2569,32 @@ async function run() {
     await evaluate("document.querySelector('.plan-save-button').click()");
     await delay(60);
     await evaluate("document.querySelector('.plan-clear-button').click()");
+    await waitFor(
+      "Boolean(document.querySelector('.confirm-dialog'))",
+      '点击清空后未出现确认弹窗',
+    );
+    const clearPrompt = await evaluate(`({
+      message: document.querySelector('.confirm-dialog p')?.textContent?.trim(),
+      buttons: [...document.querySelectorAll('.confirm-dialog button')]
+        .map((button) => button.textContent?.trim()),
+      activity: document.querySelector('.plan-row input[type="text"]')?.value,
+      rootInert: document.getElementById('root')?.inert === true,
+    })`);
+    await evaluate(`[...document.querySelectorAll('.confirm-dialog button')]
+      .find((button) => button.textContent?.trim() === '取消').click()`);
+    await delay(50);
+    const clearCancelState = await evaluate(`({
+      dialogClosed: !document.querySelector('.confirm-dialog'),
+      activity: document.querySelector('.plan-row input[type="text"]')?.value,
+      focusedClear: document.activeElement?.classList.contains('plan-clear-button'),
+    })`);
+    await evaluate("document.querySelector('.plan-clear-button').click()");
+    await waitFor(
+      "Boolean(document.querySelector('.confirm-dialog'))",
+      '第二次点击清空后未出现确认弹窗',
+    );
+    await evaluate(`[...document.querySelectorAll('.confirm-dialog button')]
+      .find((button) => button.textContent?.trim() === '确认清空').click()`);
     await delay(80);
     const clearedDraftState = await evaluate(`(() => {
       const plans = JSON.parse(localStorage.getItem('timebook.plans.v1') || '[]');
@@ -2596,9 +2622,17 @@ async function run() {
         clearedDraftState.rows === 1 &&
         clearedDraftState.firstEmpty &&
         clearedDraftState.savedStillPresent &&
+        clearPrompt.message === '确定清空当前编辑的全部计划事项吗？' &&
+        JSON.stringify(clearPrompt.buttons) ===
+          JSON.stringify(['取消', '确认清空']) &&
+        clearPrompt.activity === '临时日期计划' &&
+        clearPrompt.rootInert &&
+        clearCancelState.dialogClosed &&
+        clearCancelState.activity === '临时日期计划' &&
+        clearCancelState.focusedClear &&
         JSON.stringify(clearedDraftState.buttons) ===
           JSON.stringify(['清空', '保存']),
-      '左右按钮为清空和保存，清空仅重置草稿且保存后删除该日计划',
+      '清空前弹出确认，取消保留草稿，确认后重置且保存才删除该日计划',
     );
 
     await changePlanDate(planInitial.date);

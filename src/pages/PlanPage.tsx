@@ -97,8 +97,10 @@ export default function PlanPage() {
   );
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [pendingDate, setPendingDate] = useState<string | null>(null);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
   const [notice, setNotice] = useState('');
   const noticeTimerRef = useRef<number | null>(null);
+  const clearButtonRef = useRef<HTMLButtonElement>(null);
   const lastDiscardRequest = useRef(discardPlanRequest);
   const isPlanRoute = location.pathname === '/plans';
 
@@ -244,6 +246,16 @@ export default function PlanPage() {
     setRows(nextRows);
     setActiveRowId(nextRows[0].id);
     setRowErrors({});
+  }
+
+  function closeClearConfirm() {
+    setClearConfirmOpen(false);
+    window.setTimeout(() => clearButtonRef.current?.focus(), 0);
+  }
+
+  function confirmClearPlanRows() {
+    clearPlanRows();
+    closeClearConfirm();
   }
 
   function savePlan() {
@@ -442,9 +454,10 @@ export default function PlanPage() {
 
       <div className="plan-save-bar">
         <button
+          ref={clearButtonRef}
           className="button plan-clear-button"
           type="button"
-          onClick={clearPlanRows}
+          onClick={() => setClearConfirmOpen(true)}
         >
           清空
         </button>
@@ -464,6 +477,16 @@ export default function PlanPage() {
           confirmLabel="放弃修改"
           onCancel={() => setPendingDate(null)}
           onConfirm={() => switchDate(pendingDate)}
+        />
+      )}
+
+      {clearConfirmOpen && (
+        <ConfirmDialog
+          message="确定清空当前编辑的全部计划事项吗？"
+          cancelLabel="取消"
+          confirmLabel="确认清空"
+          onCancel={closeClearConfirm}
+          onConfirm={confirmClearPlanRows}
         />
       )}
 
