@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { useLocation } from 'react-router-dom';
 import { Button } from '../components/Button';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { useDialogFocus } from '../components/useDialogFocus';
@@ -48,6 +49,28 @@ const minuteOfDay = (value: string) => {
 };
 const planMinute = (value: string) =>
   Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
+
+function currentPlanKey(day: Group, now: Date): string | null {
+  if (day.key !== toDateStamp(now)) return null;
+  const currentMinute = now.getHours() * 60 + now.getMinutes();
+  let selected: PlanItem | null = null;
+  let latestStart = -1;
+  for (const { item } of day.plans) {
+    const start = planMinute(item.startTime);
+    const end = planMinute(item.endTime);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) {
+      continue;
+    }
+    const active = start === end
+      ? currentMinute === start
+      : currentMinute >= start && currentMinute < end;
+    if (active && start > latestStart) {
+      selected = item;
+      latestStart = start;
+    }
+  }
+  return selected ? entryKey('plan', selected.id) : null;
+}
 
 function groups(records: TimeRecord[], plans: DailyPlan[]): Group[] {
   const byDate = new Map<string, TimeRecord[]>();
@@ -368,13 +391,79 @@ function RecordRow({
 
 export default function DailySummaryPage() {
   const { records, setRecords, plans, setPlans } = useTimebook();
+  const location = useLocation();
   const [expanded, setExpanded] = useState<string | null>(null);
   const [editing, setEditing] = useState<EditTarget | null>(null);
+  const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
+  const [scrollRequest, setScrollRequest] = useState<{
+    key: string;
+    token: number;
+  } | null>(null);
+  const scrollTokenRef = useRef(0);
   const days = useMemo(() => groups(records, plans), [plans, records]);
 
   useEffect(() => {
     if (expanded && !days.some((day) => day.key === expanded)) setExpanded(null);
   }, [days, expanded]);
+
+  useEffect(() => {
+    if (!selectedPlan) return;
+    const exists = days.some((day) =>
+      day.plans.some(({ item }) => entryKey('plan', item.id) === selectedPlan));
+    if (!exists) setSelectedPlan(null);
+  }, [days, selectedPlan]);
+
+  useEffect(() => {
+    if (location.pathname === '/summary') return;
+    setSelectedPlan(null);
+    setScrollRequest(null);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!expanded || !scrollRequest) return;
+    const frame = window.requestAnimationFrame(() => {
+      const scrollBox = document.querySelector<HTMLElement>('.summary-scroll-box');
+      const row = [...document.querySelectorAll<HTMLElement>('[data-summary-entry]')]
+        .find((item) => item.dataset.summaryEntry === scrollRequest.key);
+      if (scrollBox && row) {
+        const boxRect = scrollBox.getBoundingClientRect();
+        const rowRect = row.getBoundingClientRect();
+        const rowTop = rowRect.top - boxRect.top - scrollBox.clientTop
+          + scrollBox.scrollTop;
+        const centeredTop = rowTop + rowRect.height / 2
+          - scrollBox.clientHeight / 2;
+        const maxScroll = Math.max(
+          0,
+          scrollBox.scrollHeight - scrollBox.clientHeight,
+        );
+        const reduceMotion = window.matchMedia(
+          '(prefers-reduced-motion: reduce)',
+        ).matches;
+        scrollBox.scrollTo({
+          top: Math.min(maxScroll, Math.max(0, centeredTop)),
+          behavior: reduceMotion ? 'auto' : 'smooth',
+        });
+      }
+      setScrollRequest((current) =>
+        current?.token === scrollRequest.token ? null : current);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [expanded, scrollRequest]);
+
+  function toggleDay(day: Group) {
+    if (expanded === day.key) {
+      setExpanded(null);
+      setSelectedPlan(null);
+      setScrollRequest(null);
+      return;
+    }
+    const selected = currentPlanKey(day, new Date());
+    setExpanded(day.key);
+    setSelectedPlan(selected);
+    setScrollRequest(selected
+      ? { key: selected, token: ++scrollTokenRef.current }
+      : null);
+  }
 
   function focusAfterChange(key: string | null, date: string) {
     window.setTimeout(() => {
@@ -508,7 +597,7 @@ export default function DailySummaryPage() {
                     aria-expanded={open}
                     aria-controls={panelId}
                     data-date-toggle={day.key}
-                    onClick={() => setExpanded(open ? null : day.key)}
+                    onClick={() => toggleDay(day)}
                   >
                     <span className="daily-toggle__date">{day.label}</span>
                     <span className="daily-toggle__meta">{meta}</span>
@@ -520,6 +609,8 @@ export default function DailySummaryPage() {
                       <div className="daily-table-wrap">
                         <table className="daily-table">
                           {day.plans.map(({ item, records: matches }) => {
+                            const key = entryKey('plan', item.id);
+                            const current = selectedPlan === key;
                             const edit = () => setEditing({
                               kind: 'plan',
                               date: day.key,
@@ -528,9 +619,12 @@ export default function DailySummaryPage() {
                             return (
                               <tbody className="daily-table__plan-group" key={`${day.key}-${item.id}`}>
                                 <tr
-                                  className="daily-table__plan-row is-interactive"
+                                  className={`daily-table__plan-row is-interactive${
+                                    current ? ' is-current-plan' : ''
+                                  }`}
                                   tabIndex={0}
-                                  data-summary-entry={entryKey('plan', item.id)}
+                                  data-summary-entry={key}
+                                  aria-current={current ? 'time' : undefined}
                                   aria-label={`编辑计划事项：${item.activity}`}
                                   onClick={edit}
                                   onKeyDown={(event) => EntryKey(event, edit)}

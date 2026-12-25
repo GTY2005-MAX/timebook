@@ -3538,6 +3538,188 @@ async function run() {
       await delay(20);
     }
 
+    const clock = (minutes) =>
+      `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+    const currentPlanItems = [
+      {
+        id: 'current-zero',
+        startTime: '06:00',
+        endTime: '06:00',
+        activity: '零时长计划',
+        detail: '',
+      },
+      ...[
+        [480, '前一天计划 1'],
+        [510, '前一天计划 2'],
+        [540, '前一天计划 3'],
+        [570, '前一天计划 4'],
+        [600, '前一天计划 5'],
+        [630, '前一天计划 6'],
+      ].map(([start, activity]) => ({
+        id: `before-${start}`,
+        startTime: clock(start),
+        endTime: clock(start + 30),
+        activity,
+        detail: '',
+      })),
+      {
+        id: 'current-a',
+        startTime: '11:00',
+        endTime: '13:00',
+        activity: '覆盖当前时间',
+        detail: '',
+      },
+      {
+        id: 'current-b',
+        startTime: '12:00',
+        endTime: '12:15',
+        activity: '刚好结束',
+        detail: '',
+      },
+      {
+        id: 'current-c',
+        startTime: '12:15',
+        endTime: '12:30',
+        activity: '当前计划',
+        detail: '',
+      },
+      ...Array.from({ length: 12 }, (_, index) => {
+        const start = 780 + index * 30;
+        return {
+          id: `after-${index}`,
+          startTime: clock(start),
+          endTime: clock(start + 30),
+          activity: `后续计划 ${index + 1}`,
+          detail: '',
+        };
+      }),
+    ];
+    await setSummaryData([], [{
+      date: '2026-12-25',
+      items: currentPlanItems,
+      updatedAt: '2026-12-25T00:00:00.000Z',
+    }]);
+    await evaluate(`(() => {
+      const RealDate = window.Date;
+      window.__timebookSummaryRealDate = RealDate;
+      window.__timebookSummaryNow = new RealDate(2026, 11, 25, 12, 15, 30).getTime();
+      window.Date = class extends RealDate {
+        constructor(...args) {
+          super(...(args.length ? args : [window.__timebookSummaryNow]));
+        }
+        static now() {
+          return window.__timebookSummaryNow;
+        }
+      };
+    })()`);
+    await evaluate("document.querySelector('[data-date-toggle=\"2026-12-25\"]').click()");
+    await waitFor(`(() => {
+      const box = document.querySelector('.summary-scroll-box');
+      const row = document.querySelector('[data-summary-entry="plan:current-c"]');
+      if (!box || !row) return false;
+      const boxRect = box.getBoundingClientRect();
+      const rowRect = row.getBoundingClientRect();
+      const center = boxRect.top + box.clientTop + box.clientHeight / 2;
+      return Math.abs((rowRect.top + rowRect.bottom) / 2 - center) <= 2;
+    })()`, '当前计划未自动滚动到总结区域中间');
+    const currentPlanLayout = await evaluate(`(() => {
+      const box = document.querySelector('.summary-scroll-box');
+      const row = document.querySelector('[data-summary-entry="plan:current-c"]');
+      const selected = [...document.querySelectorAll('.daily-table__plan-row.is-current-plan')];
+      return {
+        selectedCount: selected.length,
+        selectedKey: selected[0]?.dataset.summaryEntry,
+        ariaCurrent: row?.getAttribute('aria-current'),
+        background: getComputedStyle(row.cells[0]).backgroundColor,
+        scrollTop: box.scrollTop,
+        focusedRow: document.activeElement === row,
+      };
+    })()`);
+    check(
+      currentPlanLayout.selectedCount === 1 &&
+        currentPlanLayout.selectedKey === 'plan:current-c' &&
+        currentPlanLayout.ariaCurrent === 'time' &&
+        currentPlanLayout.background === 'rgb(245, 233, 225)' &&
+        currentPlanLayout.scrollTop > 0 &&
+        !currentPlanLayout.focusedRow,
+      '展开今天的计划时选中开始时间最晚的当前事项，暖色标记并滚动到中间',
+    );
+
+    await evaluate(`(() => {
+      window.__timebookSummaryNow =
+        new window.__timebookSummaryRealDate(2026, 11, 25, 13, 0, 30).getTime();
+    })()`);
+    await delay(120);
+    const selectionAfterClockChange = await evaluate(
+      "document.querySelector('.daily-table__plan-row.is-current-plan')?.dataset.summaryEntry",
+    );
+    await evaluate("document.querySelector('[data-date-toggle=\"2026-12-25\"]').click()");
+    await waitFor(
+      "document.querySelectorAll('.daily-toggle[aria-expanded=\"true\"]').length === 0",
+      '当前计划所在日期未收起',
+    );
+    const afterCollapseScroll = await evaluate(
+      "document.querySelector('.summary-scroll-box').scrollTop",
+    );
+    await evaluate(`(() => {
+      window.__timebookSummaryNow =
+        new window.__timebookSummaryRealDate(2026, 11, 25, 7, 0, 30).getTime();
+      document.querySelector('[data-date-toggle="2026-12-25"]').click();
+    })()`);
+    await waitFor(
+      "document.querySelectorAll('.daily-toggle[aria-expanded=\"true\"]').length === 1",
+      '今天计划未重新展开',
+    );
+    await delay(120);
+    const noMatchState = await evaluate(`({
+      selected: document.querySelectorAll('.is-current-plan').length,
+      scrollTop: document.querySelector('.summary-scroll-box').scrollTop,
+    })`);
+    await evaluate("document.querySelector('[data-date-toggle=\"2026-12-25\"]').click()");
+    await evaluate(`(() => {
+      window.__timebookSummaryNow =
+        new window.__timebookSummaryRealDate(2026, 11, 25, 6, 0, 30).getTime();
+      document.querySelector('[data-date-toggle="2026-12-25"]').click();
+    })()`);
+    await waitFor(
+      "document.querySelector('.is-current-plan')?.dataset.summaryEntry === 'plan:current-zero'",
+      '零时长计划未在开始分钟被选中',
+    );
+    const zeroDurationSelected = await evaluate(
+      "document.querySelector('.is-current-plan')?.dataset.summaryEntry",
+    );
+    await evaluate("document.querySelector('[data-date-toggle=\"2026-12-25\"]').click()");
+    await evaluate(`(() => {
+      window.__timebookSummaryNow =
+        new window.__timebookSummaryRealDate(2026, 11, 25, 13, 0, 30).getTime();
+      document.querySelector('[data-date-toggle="2026-12-25"]').click();
+    })()`);
+    await waitFor(
+      "document.querySelector('.is-current-plan')?.dataset.summaryEntry === 'plan:after-0'",
+      '重新展开时未按新时间选择当前计划',
+    );
+    await evaluate("location.hash = '#/plans'");
+    await waitFor(
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '每日计划'",
+      '未离开总结页',
+    );
+    const clearedAfterLeave = await evaluate(
+      "document.querySelectorAll('.summary-page .is-current-plan').length",
+    );
+    await evaluate(`(() => {
+      window.Date = window.__timebookSummaryRealDate;
+      delete window.__timebookSummaryRealDate;
+      delete window.__timebookSummaryNow;
+    })()`);
+    check(
+      selectionAfterClockChange === 'plan:current-c' &&
+        noMatchState.selected === 0 &&
+        Math.abs(noMatchState.scrollTop - afterCollapseScroll) <= 1 &&
+        zeroDurationSelected === 'plan:current-zero' &&
+        clearedAfterLeave === 0,
+      '当前计划只在展开时判定一次，无匹配不滚动，收起或离开后清除',
+    );
+
     await setSummaryData(editFixtureRecords, editFixturePlans);
     await openSummaryDay('2026-12-26');
     const matchedBeforeEdit = await evaluate(`({
