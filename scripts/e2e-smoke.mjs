@@ -588,8 +588,8 @@ async function run() {
     );
     check(
       JSON.stringify(initial.nav) ===
-        JSON.stringify(['事项', '计划', '记录', '总结']),
-      '底部导航按事项、计划、记录、总结排列',
+        JSON.stringify(['事项', '计划', '总结']),
+      '底部导航按事项、计划、总结排列',
     );
     check(
       initial.navFixed &&
@@ -663,9 +663,9 @@ async function run() {
     check(
       oldHabitsRoute.hash === '#/' &&
         oldHabitsRoute.oldPageAbsent &&
-        oldHabitsRoute.navCount === 4 &&
-        oldHabitsRoute.panelCount === 4,
-      '常做事项页已移除，主导航和页面面板已加入计划页',
+        oldHabitsRoute.navCount === 3 &&
+        oldHabitsRoute.panelCount === 3,
+      '常做事项页已移除，主导航保留事项、计划和总结',
     );
 
     await evaluate("document.querySelector('.timer-page .habit-add').click()");
@@ -1221,10 +1221,10 @@ async function run() {
       '删除常做事项不会破坏已有记录',
     );
 
-    await evaluate("location.hash = '#/records'");
+    await evaluate("location.hash = '#/summary'");
     await waitFor(
-      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '全部记录'",
-      '未进入记录页',
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '每日总结'",
+      '未进入总结页',
     );
 
     async function openRecordTransfer() {
@@ -1242,19 +1242,21 @@ async function run() {
       await delay(30);
     }
 
-    const recordsShell = await evaluate(`({
+    const summaryShell = await evaluate(`({
       headingHidden: document.querySelector('.page-panel[data-active="true"] h1')?.classList.contains('sr-only'),
       pageHeadingRemoved: !document.querySelector('.page-heading'),
       oldTransferBarRemoved: !document.querySelector('.export-bar') &&
         !document.querySelector('.export-actions'),
+      recordPageAbsent: !document.querySelector('.records-page'),
       triggerText: document.querySelector('.record-transfer-trigger')?.textContent?.trim(),
     })`);
     check(
-      recordsShell.headingHidden &&
-        recordsShell.pageHeadingRemoved &&
-        recordsShell.oldTransferBarRemoved &&
-        recordsShell.triggerText === '导入与导出',
-      '记录页移除旧操作卡片并保留右上角统一入口',
+      summaryShell.headingHidden &&
+        summaryShell.pageHeadingRemoved &&
+        summaryShell.oldTransferBarRemoved &&
+        summaryShell.recordPageAbsent &&
+        summaryShell.triggerText === '导入与导出',
+      '记录页不再挂载，总结页保留顶部统一导入导出入口',
     );
 
     await openRecordTransfer();
@@ -1303,7 +1305,7 @@ async function run() {
         transferDialogLayout.importBorderWidth === '0px' &&
         JSON.stringify(transferDialogLayout.formatLabels) ===
           JSON.stringify(['Markdown', 'Text', 'HTML', 'JSON']) &&
-        transferDialogLayout.importLabel === '导入记录' &&
+        transferDialogLayout.importLabel === '导入数据' &&
         transferDialogLayout.importPrimary &&
         ['.json', '.md', '.markdown', '.txt', '.html', '.htm'].every(
           (extension) =>
@@ -1348,7 +1350,7 @@ async function run() {
       focusTrap.forward &&
         focusTrap.backward &&
         focusTrap.firstText === '×' &&
-        focusTrap.lastText === '导入记录',
+        focusTrap.lastText === '导入数据',
       '弹窗焦点在关闭、格式和导入按钮之间循环',
     );
 
@@ -1391,25 +1393,27 @@ async function run() {
       'Esc、关闭按钮和遮罩均可关闭弹窗并将焦点还给入口按钮',
     );
 
+    await evaluate("document.querySelector('.daily-toggle')?.click()");
+    await delay(40);
     const recordView = await evaluate(`({
-      date: document.querySelector('.record-card__date')?.textContent?.trim(),
-      time: document.querySelector('.record-card__time')?.textContent?.trim(),
-      activity: document.querySelector('.record-card__activity')?.textContent?.trim(),
-      duration: document.querySelector('.duration-badge')?.textContent?.trim(),
-      detail: document.querySelector('.record-card__detail p')?.textContent,
-      detailHeadingHidden: document.querySelector('.record-card__detail h3')?.classList.contains('sr-only'),
+      date: document.querySelector('.daily-panel__date')?.textContent?.trim(),
+      time: document.querySelector('.daily-table__record-row .daily-table__time-range')?.textContent?.trim(),
+      activity: document.querySelector('.daily-table__record-row .daily-table__activity')?.textContent?.trim(),
+      duration: document.querySelector('.daily-table__record-row .daily-table__duration--record')?.textContent?.trim(),
+      detail: document.querySelector('.daily-table__record-row .daily-table__detail')?.textContent?.trim(),
+      interactive: document.querySelector('.daily-table__record-row')?.classList.contains('is-interactive'),
     })`);
     check(
       recordView.date === expectedRecordDate,
-      '记录页显示保存时自动补上的中文年月日',
+      '总结表显示记录保存时自动补上的中文年月日',
     );
-    check(recordView.time === '09:30-10:45', '记录页使用 24 小时制显示起止时间');
+    check(recordView.time === '09:30-10:45', '总结表使用 24 小时制显示起止时间');
     check(
       recordView.activity === '写周报（临时补充）' &&
         recordView.duration === '1小时15分钟' &&
         recordView.detail === '<script>alert(1)</script>\n第二行 & "引用"' &&
-        recordView.detailHeadingHidden,
-      '记录页正确显示事项、时长与多行具体做法',
+        recordView.interactive,
+      '总结表正确显示可点击的事项、时长与多行具体做法',
     );
 
     const exportRun = await evaluate(`(async () => {
@@ -1465,53 +1469,62 @@ async function run() {
       '每次导出成功后弹窗自动关闭并把焦点还给入口按钮',
     );
     check(
-      /^timebook-records-\d{4}-\d{2}-\d{2}\.md$/.test(
+      /^timebook-summary-\d{4}-\d{2}-\d{2}\.md$/.test(
         exports.Markdown.filename,
-      ) && exports.Markdown.content.includes('1小时15分钟'),
-      'Markdown 导出文件名含日期且包含完整记录',
+      ) &&
+        exports.Markdown.content.includes('### 实际记录') &&
+        exports.Markdown.content.includes('1小时15分钟'),
+      'Markdown 按日导出计划和实际记录表',
     );
     check(
-      /^timebook-records-\d{4}-\d{2}-\d{2}\.txt$/.test(exports.Text.filename) &&
-        exports.Text.content.includes('具体做法：'),
-      'Text 导出文件名含日期且结构清晰',
+      /^timebook-summary-\d{4}-\d{2}-\d{2}\.txt$/.test(exports.Text.filename) &&
+        exports.Text.content.includes('计划事项') &&
+        exports.Text.content.includes('实际记录'),
+      'Text 按日导出计划区和实际记录区',
     );
     check(
-      /^timebook-records-\d{4}-\d{2}-\d{2}\.html$/.test(
+      /^timebook-summary-\d{4}-\d{2}-\d{2}\.html$/.test(
         exports.HTML.filename,
       ) &&
         exports.HTML.content.startsWith('<!doctype html>') &&
         exports.HTML.content.includes('<meta charset="UTF-8">') &&
         exports.HTML.content.includes('<style>') &&
         exports.HTML.content.includes('--bg: #fbf8f3') &&
-        exports.HTML.content.includes('--accent: #a65a3a'),
+        exports.HTML.content.includes('--accent: #a65a3a') &&
+        exports.HTML.content.includes('summary-table--plan') &&
+        exports.HTML.content.includes('summary-table--record'),
       'HTML 导出为含 UTF-8、暖色主题内联 CSS 的完整独立文档',
     );
     const parsedBackup = JSON.parse(exports.JSON.content);
     check(
-      /^timebook-backup-\d{4}-\d{2}-\d{2}\.json$/.test(
+      /^timebook-daily-summaries-\d{4}-\d{2}-\d{2}\.json$/.test(
         exports.JSON.filename,
       ) &&
-        parsedBackup.schema === 'timebook.records' &&
+        parsedBackup.schema === 'timebook.daily-summaries' &&
         parsedBackup.version === 1 &&
         !Number.isNaN(Date.parse(parsedBackup.exportedAt)) &&
-        parsedBackup.records.length === 1 &&
-        parsedBackup.records[0].activity === '写周报（临时补充）' &&
-        parsedBackup.records[0].detail ===
+        parsedBackup.days.length === 1 &&
+        parsedBackup.days[0].date === customRecordDate.value &&
+        parsedBackup.days[0].plan === null &&
+        parsedBackup.days[0].records.length === 1 &&
+        parsedBackup.days[0].records[0].activity === '写周报（临时补充）' &&
+        parsedBackup.days[0].records[0].detail ===
           '<script>alert(1)</script>\n第二行 & "引用"' &&
-        parsedBackup.records[0].durationMinutes === 75,
-      'JSON 备份文件名、版本和完整记录字段有效',
+        parsedBackup.days[0].records[0].durationMinutes === 75,
+      'JSON 以每日总结表保存计划和完整记录字段',
     );
     const parsedHtml = await evaluate(`(() => {
       const doc = new DOMParser().parseFromString(${JSON.stringify(
         exports.HTML.content,
       )}, 'text/html');
-      const detail = doc.querySelector('.detail');
+      const row = doc.querySelector('.summary-table--record tr[data-entry-row]');
+      const detail = row?.querySelector('p');
       return {
-        activity: doc.querySelector('.record__activity')?.textContent,
-        duration: doc.querySelector('.record__duration')?.textContent,
+        activity: row?.querySelector('strong')?.textContent,
+        duration: row?.querySelector('.duration')?.textContent,
         detailText: detail?.textContent,
         rawScriptPresent: detail?.innerHTML.includes('<script>'),
-        scriptCount: doc.querySelectorAll('.records script').length,
+        scriptCount: doc.querySelectorAll('.summary-table script').length,
         brCount: detail?.querySelectorAll('br').length,
       };
     })()`);
@@ -1536,10 +1549,11 @@ async function run() {
           JSON.stringify(records),
         )})`,
       );
+      await evaluate("location.hash = '#/summary'");
       await reload();
       await waitFor(
-        "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '全部记录'",
-        '重置记录后未返回记录页',
+        "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '每日总结'",
+        '重置记录后未返回总结页',
       );
     }
 
@@ -1581,25 +1595,25 @@ async function run() {
     const importCases = [
       {
         key: 'json',
-        name: 'timebook-backup.json',
+        name: 'timebook-daily-summaries.json',
         content: exports.JSON.content,
         mimeType: 'application/json',
       },
       {
         key: 'markdown',
-        name: 'timebook-records.md',
+        name: 'timebook-summary.md',
         content: exports.Markdown.content,
         mimeType: 'text/markdown',
       },
       {
         key: 'text',
-        name: 'timebook-records.txt',
+        name: 'timebook-summary.txt',
         content: exports.Text.content,
         mimeType: 'text/plain',
       },
       {
         key: 'html',
-        name: 'timebook-records.html',
+        name: 'timebook-summary.html',
         content: exports.HTML.content,
         mimeType: 'text/html',
       },
@@ -1612,18 +1626,20 @@ async function run() {
         importCase.content,
         importCase.mimeType,
       );
+      await evaluate("document.querySelector('.daily-toggle')?.click()");
+      await delay(30);
       const importedState = await evaluate(`({
         stored: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]'),
-        cards: document.querySelectorAll('.record-card').length,
-        activity: document.querySelector('.record-card__activity')?.textContent?.trim(),
-        detail: document.querySelector('.record-card__detail p')?.textContent,
+        summaryRows: document.querySelectorAll('.daily-table__record-row').length,
+        activity: document.querySelector('.daily-table__record-row .daily-table__activity')?.textContent?.trim(),
+        detail: document.querySelector('.daily-table__record-row .daily-table__detail')?.textContent,
         dialogClosed: !document.querySelector('.record-transfer-dialog'),
       })`);
       const importedRecord = importedState.stored[0];
       check(
-        importMessage === '已导入 1 条记录' &&
+        importMessage === '已导入 1 份日表，0项计划、1条记录' &&
           importedState.dialogClosed &&
-          importedState.cards === 1 &&
+          importedState.summaryRows === 1 &&
           importedState.activity === '写周报（临时补充）' &&
           importedState.detail ===
             '<script>alert(1)</script>\n第二行 & "引用"' &&
@@ -1645,13 +1661,6 @@ async function run() {
       );
 
       if (importCase.key === 'json') {
-        await evaluate("location.hash = '#/summary'");
-        await waitFor(
-          "Boolean(document.querySelector('.daily-toggle'))",
-          '导入记录后每日总结未立即更新',
-        );
-        await evaluate("document.querySelector('.daily-toggle').click()");
-        await delay(60);
         const importedSummary = await evaluate(`({
           dates: [...document.querySelectorAll('.daily-toggle__date')]
             .map((node) => node.textContent?.trim()),
@@ -1670,11 +1679,6 @@ async function run() {
               '<script>alert(1)</script>\n第二行 & "引用"',
           '导入的记录自动进入每日总结并保持日期分组与内容正确',
         );
-        await evaluate("location.hash = '#/records'");
-        await waitFor(
-          "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '全部记录'",
-          '未返回记录页',
-        );
       }
 
       const duplicateMessage = await importRecordsFile(
@@ -1687,7 +1691,7 @@ async function run() {
         dialogClosed: !document.querySelector('.record-transfer-dialog'),
       })`);
       check(
-        duplicateMessage === '未导入新记录，跳过 1 条重复记录' &&
+        duplicateMessage === '未导入新数据，跳过 1 条重复记录' &&
           duplicateState.count === 1 &&
           duplicateState.dialogClosed,
         `${importCase.key} 文件重复导入时自动去重`,
@@ -1721,13 +1725,11 @@ async function run() {
     );
     const mergedState = await evaluate(`({
       stored: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]'),
-      cards: document.querySelectorAll('.record-card').length,
       dialogClosed: !document.querySelector('.record-transfer-dialog'),
     })`);
     check(
-      mergeMessage === '已导入 1 条记录，跳过 1 条重复记录' &&
+      mergeMessage === '已导入 2 份日表，0项计划、1条记录，跳过 1 条重复记录' &&
         mergedState.dialogClosed &&
-        mergedState.cards === 2 &&
         mergedState.stored.length === 2 &&
         mergedState.stored[0]?.id === baselineStoredRecords[0]?.id &&
         String(mergedState.stored[1]?.id).startsWith('import-') &&
@@ -1737,7 +1739,19 @@ async function run() {
     );
 
     await setStoredRecords([]);
-    const partiallyInvalidMarkdown = `${exports.Markdown.content.trimEnd()}
+    const partiallyInvalidMarkdown = `# 计时本记录
+
+导出时间：2026年12月25日 00:00
+记录数量：2
+
+## 1. ${expectedRecordDate} 09:30-10:45
+
+- 事项：写周报（临时补充）
+- 时长：1小时15分钟
+- 具体做法：
+
+  <script>alert(1)</script>
+  第二行 & "引用"
 
 ## 2. 日期无效 10:00-11:00
 
@@ -1754,11 +1768,11 @@ async function run() {
     );
     const partialState = await evaluate(`({
       count: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]').length,
-      activity: document.querySelector('.record-card__activity')?.textContent?.trim(),
+      activity: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]')[0]?.activity,
       dialogClosed: !document.querySelector('.record-transfer-dialog'),
     })`);
     check(
-      partialMessage === '已导入 1 条记录，跳过 1 条无效记录' &&
+      partialMessage === '已导入 1 份日表，0项计划、1条记录，跳过 1 项无效' &&
         partialState.count === 1 &&
         partialState.activity === '写周报（临时补充）' &&
         partialState.dialogClosed,
@@ -1828,7 +1842,6 @@ async function run() {
     const storageFailureState = await evaluate(`(() => {
       const state = {
         stored: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]').length,
-        cards: document.querySelectorAll('.record-card').length,
         dialogOpen: Boolean(document.querySelector('.record-transfer-dialog')),
       };
       Storage.prototype.setItem = window.__timebookOriginalSetItem;
@@ -1839,7 +1852,6 @@ async function run() {
       storageFailureMessage ===
         '导入失败，浏览器存储空间不可用或已满' &&
         storageFailureState.stored === 1 &&
-        storageFailureState.cards === 1 &&
         storageFailureState.dialogOpen,
       '浏览器存储失败时不会声称导入成功或修改当前列表',
     );
@@ -1851,39 +1863,51 @@ async function run() {
     );
 
     await reload();
+    await waitFor(
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '每日总结'",
+      '刷新后未返回总结页',
+    );
+    await evaluate("document.querySelector('.daily-toggle')?.click()");
+    await delay(30);
     const persisted = await evaluate(`({
-      cards: document.querySelectorAll('.record-card').length,
-      activity: document.querySelector('.record-card__activity')?.textContent?.trim(),
+      rows: document.querySelectorAll('.daily-table__record-row').length,
+      activity: document.querySelector('.daily-table__record-row .daily-table__activity')?.textContent?.trim(),
       habits: JSON.parse(localStorage.getItem('timebook.habits.v1') || '[]').map((item) => item.name),
       habitDetails: JSON.parse(localStorage.getItem('timebook.habits.v1') || '[]').map((item) => item.detail),
     })`);
     check(
-      persisted.cards === 1 &&
+      persisted.rows === 1 &&
         persisted.activity === '写周报（临时补充）' &&
         JSON.stringify(persisted.habits) === JSON.stringify(['阅读资料']) &&
         JSON.stringify(persisted.habitDetails) === JSON.stringify(['']),
       '刷新页面后记录与常做事项仍从 localStorage 恢复',
     );
 
-    await evaluate(`(() => {
-      const row = [...document.querySelectorAll('.record-card')];
-      [...document.querySelector('.record-card__footer').querySelectorAll('button')]
-        .find((button) => button.textContent.trim() === '删除记录').click();
-    })()`);
+    await evaluate("document.querySelector('.daily-table__record-row.is-interactive')?.click()");
+    await waitFor(
+      "Boolean(document.querySelector('.habit-sheet[aria-label=\"编辑记录事项\"]'))",
+      '点击总结中的记录后未打开编辑弹层',
+    );
+    await evaluate(`[...document.querySelectorAll('.habit-sheet button')]
+      .find((button) => button.textContent?.trim() === '删除').click()`);
+    await waitFor(
+      "Boolean(document.querySelector('.confirm-dialog'))",
+      '总结记录删除前未显示确认弹窗',
+    );
+    await evaluate("document.querySelector('.confirm-dialog__confirm').click()");
     await delay(80);
     const afterRecordDelete = await evaluate(`({
       stored: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]').length,
-      empty: document.querySelector('.empty-state p')?.textContent?.trim(),
       summaryButtons: document.querySelectorAll('.daily-toggle').length,
       summaryEmpty: document.querySelector('.summary-scroll-box .empty-state p')?.textContent?.trim(),
+      sheetClosed: !document.querySelector('.habit-sheet'),
     })`);
     check(
-      dialogs.some((message) => message.includes('确定删除')) &&
+      afterRecordDelete.sheetClosed &&
         afterRecordDelete.stored === 0 &&
-        afterRecordDelete.empty === '还没有记录' &&
         afterRecordDelete.summaryButtons === 0 &&
         afterRecordDelete.summaryEmpty === '还没有计划或记录',
-      '删除记录后记录页与每日总结同步回到空状态',
+      '在总结中确认删除记录后日期表和空状态同步更新',
     );
 
     await page.send('Emulation.setDeviceMetricsOverride', {
@@ -1895,7 +1919,6 @@ async function run() {
     const mobileRoutes = [
       { hash: '#/', name: 'timer' },
       { hash: '#/plans', name: 'plans' },
-      { hash: '#/records', name: 'records' },
       { hash: '#/summary', name: 'summary' },
     ];
     for (const route of mobileRoutes) {
@@ -2068,38 +2091,21 @@ async function run() {
       return observed;
     }
 
-    const summaryToRecords = await swipe(120);
-    await waitFor(
-      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '全部记录'",
-      '每日总结页手指从左往右滑未返回记录页',
-    );
-    check(
-      summaryToRecords.dragging &&
-        Math.abs(summaryToRecords.panelLefts[3] - 120) <= 2 &&
-        Math.abs(summaryToRecords.panelLefts[2] + summaryToRecords.viewport - 120) <= 2 &&
-        summaryToRecords.hash === '#/summary',
-      '每日总结页手指从左往右滑时，记录页从左侧跟手进入',
-    );
-    check(
-      (await evaluate('location.hash')) === '#/records',
-      '松手后从每日总结页返回到记录页',
-    );
-
-    const recordsToPlans = await swipe(120);
+    const summaryToPlans = await swipe(120);
     await waitFor(
       "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '每日计划'",
-      '记录页手指从左往右滑未返回计划页',
+      '每日总结页手指从左往右滑未返回计划页',
     );
     check(
-      recordsToPlans.dragging &&
-        Math.abs(recordsToPlans.panelLefts[2] - 120) <= 2 &&
-        Math.abs(recordsToPlans.panelLefts[1] + recordsToPlans.viewport - 120) <= 2 &&
-        recordsToPlans.hash === '#/records',
-      '记录页手指从左往右滑时，当前页跟手右移且计划页从左侧进入',
+      summaryToPlans.dragging &&
+        Math.abs(summaryToPlans.panelLefts[2] - 120) <= 2 &&
+        Math.abs(summaryToPlans.panelLefts[1] + summaryToPlans.viewport - 120) <= 2 &&
+        summaryToPlans.hash === '#/summary',
+      '每日总结页手指从左往右滑时，计划页从左侧跟手进入',
     );
     check(
       (await evaluate('location.hash')) === '#/plans',
-      '松手后从记录页返回到计划页',
+      '松手后从每日总结页返回到计划页',
     );
 
     const plansToTimer = await swipe(120);
@@ -2143,34 +2149,21 @@ async function run() {
       '短距离快速滑动也能可靠进入计划页',
     );
 
-    const plansToRecords = await swipe(-120);
-    await waitFor(
-      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '全部记录'",
-      '计划页手指从右往左滑未进入记录页',
-    );
-    check(
-      plansToRecords.dragging &&
-        Math.abs(plansToRecords.panelLefts[1] + 120) <= 2 &&
-        Math.abs(plansToRecords.panelLefts[2] - (plansToRecords.viewport - 120)) <= 2 &&
-        plansToRecords.hash === '#/plans',
-      '计划页手指从右往左滑时，当前页跟手左移且记录页从右侧进入',
-    );
-
-    const recordsToSummary = await swipe(-120);
+    const plansToSummary = await swipe(-120);
     await waitFor(
       "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '每日总结'",
-      '记录页手指从右往左滑未进入每日总结页',
+      '计划页手指从右往左滑未进入每日总结页',
     );
     check(
-      recordsToSummary.dragging &&
-        Math.abs(recordsToSummary.panelLefts[2] + 120) <= 2 &&
-        Math.abs(recordsToSummary.panelLefts[3] - (recordsToSummary.viewport - 120)) <= 2 &&
-        recordsToSummary.hash === '#/records',
-      '记录页手指从右往左滑时，每日总结从右侧跟手进入',
+      plansToSummary.dragging &&
+        Math.abs(plansToSummary.panelLefts[1] + 120) <= 2 &&
+        Math.abs(plansToSummary.panelLefts[2] - (plansToSummary.viewport - 120)) <= 2 &&
+        plansToSummary.hash === '#/plans',
+      '计划页手指从右往左滑时，每日总结从右侧跟手进入',
     );
     check(
       (await evaluate('location.hash')) === '#/summary',
-      '松手后从记录页进入每日总结页',
+      '松手后从计划页进入每日总结页',
     );
 
     const summaryBoundary = await swipe(-120);
@@ -2180,29 +2173,24 @@ async function run() {
       '每日总结页继续从右往左滑有阻尼并回弹，不会越界',
     );
 
-    const shortSummaryToRecords = await swipe(50);
+    const shortSummaryToPlans = await swipe(50);
     await waitFor(
-      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '全部记录'",
-      '每日总结页短距离快速从左往右滑未返回记录页',
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '每日计划'",
+      '每日总结页短距离快速从左往右滑未返回计划页',
     );
     check(
-      shortSummaryToRecords.dragging &&
-        (await evaluate('location.hash')) === '#/records',
+      shortSummaryToPlans.dragging &&
+        (await evaluate('location.hash')) === '#/plans',
       '短距离快速返回同样能够可靠触发',
     );
 
     const verticalGesture = await swipe(-15, -120);
     check(
-      (await evaluate('location.hash')) === '#/records' &&
+      (await evaluate('location.hash')) === '#/plans' &&
         !verticalGesture.dragging,
       '主要方向为上下滚动时不会误触页面切换',
     );
 
-    await swipe(120);
-    await waitFor(
-      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '每日计划'",
-      '记录页从左往右滑未返回计划页',
-    );
     await swipe(120);
     await waitFor(
       "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '时间记录'",
@@ -2918,7 +2906,7 @@ async function run() {
     await changePlanDate(planInitial.date);
     await setPlanRow(0, { activity: '未保存的临时改动' });
     await evaluate(`[...document.querySelectorAll('.site-nav__link')]
-      .find((link) => link.textContent?.trim() === '记录').click()`);
+      .find((link) => link.textContent?.trim() === '总结').click()`);
     await waitFor(
       "Boolean(document.querySelector('.confirm-dialog'))",
       '未保存计划离开时未出现确认弹窗',
@@ -2939,7 +2927,7 @@ async function run() {
       activity: document.querySelectorAll('.plan-row')[0]?.querySelector('input[type="text"]')?.value,
     })`);
     await evaluate(`[...document.querySelectorAll('.site-nav__link')]
-      .find((link) => link.textContent?.trim() === '记录').click()`);
+      .find((link) => link.textContent?.trim() === '总结').click()`);
     await waitFor(
       "Boolean(document.querySelector('.confirm-dialog'))",
       '第二次离开时未出现确认弹窗',
@@ -2956,7 +2944,7 @@ async function run() {
         planLeavePrompt.rootInert &&
         stayAfterCancel.hash === '#/plans' &&
         stayAfterCancel.activity === '未保存的临时改动' &&
-        (await evaluate('location.hash')) === '#/records',
+        (await evaluate('location.hash')) === '#/summary',
       '未保存计划离开时确认弹窗可继续编辑或放弃离开',
     );
 
@@ -3299,29 +3287,24 @@ async function run() {
     );
 
     await evaluate("location.hash = '#/records'");
-    await delay(340);
-    const recordsScroll = await evaluate(`(() => {
-      const box = document.querySelector('.records-scroll-box');
-      const style = getComputedStyle(box);
-      box.scrollTop = 90;
-      return {
-        overflowY: style.overflowY,
-        scrollHeight: box.scrollHeight,
-        clientHeight: box.clientHeight,
-        scrollTop: box.scrollTop,
-        pageScrollLocked: document.documentElement.scrollHeight <= window.innerHeight &&
-          document.body.scrollHeight <= window.innerHeight,
-      };
-    })()`);
+    await waitFor(
+      "location.hash === '#/summary'",
+      '旧记录地址未转到每日总结',
+    );
+    const recordsRoute = await evaluate(`({
+      hash: location.hash,
+      heading: document.querySelector('.page-panel[data-active="true"] h1')?.textContent?.trim(),
+      recordPageAbsent: !document.querySelector('.records-page'),
+      panelCount: document.querySelectorAll('.page-panel').length,
+    })`);
     check(
-      recordsScroll.overflowY === 'auto' &&
-        recordsScroll.scrollHeight > recordsScroll.clientHeight &&
-        recordsScroll.scrollTop > 0 &&
-        recordsScroll.pageScrollLocked,
-      '记录只能在固定的大框内部上下滚动且整个页面不滚动',
+      recordsRoute.hash === '#/summary' &&
+        recordsRoute.heading === '每日总结' &&
+        recordsRoute.recordPageAbsent &&
+        recordsRoute.panelCount === 3,
+      '旧记录地址自动转到每日总结且记录页不再挂载',
     );
 
-    await evaluate("location.hash = '#/summary'");
     await delay(340);
     const summaryCollapsed = await evaluate(`(() => ({
       dates: [...document.querySelectorAll('.daily-toggle__date')].map((node) => node.textContent?.trim()),
@@ -3448,6 +3431,423 @@ async function run() {
       accordionClosed.expandedCount === 0 &&
         accordionClosed.panelCount === 0,
       '再次点击当前日期可收起汇总表格',
+    );
+
+    const editFixtureRecords = [
+      {
+        id: 'record-a',
+        startTime: '2026-12-26T08:30',
+        endTime: '2026-12-26T09:00',
+        activity: '记录 A',
+        detail: '记录做法 A',
+        durationMinutes: 30,
+        createdAt: '2026-12-26T09:01:00.000Z',
+      },
+      {
+        id: 'record-b',
+        startTime: '2026-12-26T10:30',
+        endTime: '2026-12-26T11:00',
+        activity: '记录 B',
+        detail: '记录做法 B',
+        durationMinutes: 30,
+        createdAt: '2026-12-26T11:01:00.000Z',
+      },
+      {
+        id: 'record-unmatched',
+        startTime: '2026-12-26T07:30',
+        endTime: '2026-12-26T07:50',
+        activity: '较早记录',
+        detail: '',
+        durationMinutes: 20,
+        createdAt: '2026-12-26T07:51:00.000Z',
+      },
+    ];
+    const editFixturePlans = [
+      {
+        date: '2026-12-26',
+        updatedAt: '2026-12-26T06:00:00.000Z',
+        items: [
+          {
+            id: 'plan-a',
+            startTime: '08:00',
+            endTime: '09:00',
+            activity: '计划 A',
+            detail: '计划做法 A',
+          },
+          {
+            id: 'plan-b',
+            startTime: '10:00',
+            endTime: '11:00',
+            activity: '计划 B',
+            detail: '计划做法 B',
+          },
+        ],
+      },
+    ];
+
+    async function setSummaryData(records, plans) {
+      await evaluate(`(() => {
+        localStorage.setItem('timebook.records.v1', ${JSON.stringify(
+          JSON.stringify(records),
+        )});
+        localStorage.setItem('timebook.plans.v1', ${JSON.stringify(
+          JSON.stringify(plans),
+        )});
+        location.hash = '#/summary';
+      })()`);
+      await reload();
+      await waitFor(
+        "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '每日总结'",
+        '未进入总结数据测试页',
+      );
+    }
+
+    async function openSummaryDay(date) {
+      await evaluate(`document.querySelector('[data-date-toggle="${date}"]')?.click()`);
+      await waitFor(
+        `document.querySelector('.daily-toggle[aria-expanded="true"]')?.dataset.dateToggle === '${date}'`,
+        `每日总结未展开 ${date}`,
+      );
+    }
+
+    async function fillSummaryEditor(draft) {
+      await evaluate(`(() => {
+        const sheet = document.querySelector('.habit-sheet');
+        const setInput = (input, value) => {
+          const prototype = input instanceof HTMLTextAreaElement
+            ? HTMLTextAreaElement.prototype
+            : HTMLInputElement.prototype;
+          Object.getOwnPropertyDescriptor(prototype, 'value').set.call(input, value);
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        setInput(sheet.querySelector('input[type="date"]'), ${JSON.stringify(draft.date)});
+        const times = sheet.querySelectorAll('input[type="time"]');
+        setInput(times[0], ${JSON.stringify(draft.startTime)});
+        setInput(times[1], ${JSON.stringify(draft.endTime)});
+        setInput(sheet.querySelector('input[type="text"]'), ${JSON.stringify(draft.activity)});
+        setInput(sheet.querySelector('textarea'), ${JSON.stringify(draft.detail)});
+      })()`);
+      await delay(20);
+    }
+
+    await setSummaryData(editFixtureRecords, editFixturePlans);
+    await openSummaryDay('2026-12-26');
+    const matchedBeforeEdit = await evaluate(`({
+      planRows: document.querySelectorAll('.daily-table__plan-row.is-interactive').length,
+      recordARows: document.querySelectorAll('[data-summary-entry="record:record-a"]').length,
+      recordBRows: document.querySelectorAll('[data-summary-entry="record:record-b"]').length,
+      unmatchedRows: document.querySelectorAll('[data-summary-entry="record:record-unmatched"]').length,
+    })`);
+    check(
+      matchedBeforeEdit.planRows === 2 &&
+        matchedBeforeEdit.recordARows === 1 &&
+        matchedBeforeEdit.recordBRows === 2 &&
+        matchedBeforeEdit.unmatchedRows === 1,
+      '总结中的计划和记录均可交互，重复匹配记录保持原有显示关系',
+    );
+
+    await evaluate("document.querySelector('[data-summary-entry=\"plan:plan-a\"]')?.click()");
+    await waitFor(
+      "Boolean(document.querySelector('.habit-sheet[aria-label=\"编辑计划事项\"]'))",
+      '点击计划事项后未打开编辑弹层',
+    );
+    await fillSummaryEditor({
+      date: '2026-12-27',
+      startTime: '08:15',
+      endTime: '08:05',
+      activity: '计划 A（已编辑）',
+      detail: '新的计划做法',
+    });
+    await evaluate("document.querySelector('.habit-sheet form').requestSubmit()");
+    await delay(30);
+    const invalidEditError = await evaluate(
+      "document.querySelector('.habit-sheet .form-error')?.textContent?.trim()",
+    );
+    await fillSummaryEditor({
+      date: '2026-12-27',
+      startTime: '08:15',
+      endTime: '09:30',
+      activity: '计划 A（已编辑）',
+      detail: '新的计划做法',
+    });
+    await evaluate("document.querySelector('.habit-sheet form').requestSubmit()");
+    await waitFor("!document.querySelector('.habit-sheet')", '计划编辑保存后弹层未关闭');
+    await delay(60);
+    const movedPlan = await evaluate(`({
+      expanded: document.querySelector('.daily-toggle[aria-expanded="true"]')?.dataset.dateToggle,
+      plans: JSON.parse(localStorage.getItem('timebook.plans.v1') || '[]'),
+      focusedEntry: document.activeElement?.dataset?.summaryEntry,
+      activity: document.querySelector('[data-summary-entry="plan:plan-a"] .daily-table__activity')?.textContent?.trim(),
+    })`);
+    check(
+      invalidEditError === '结束时间不能早于开始时间' &&
+        movedPlan.expanded === '2026-12-27' &&
+        movedPlan.plans.length === 2 &&
+        movedPlan.plans.some((plan) => plan.date === '2026-12-26' &&
+          plan.items.length === 1 && plan.items[0].id === 'plan-b') &&
+        movedPlan.plans.some((plan) => plan.date === '2026-12-27' &&
+          plan.items.length === 1 && plan.items[0].id === 'plan-a' &&
+          plan.items[0].startTime === '08:15' &&
+          plan.items[0].endTime === '09:30' &&
+          plan.items[0].detail === '新的计划做法') &&
+        movedPlan.activity === '计划 A（已编辑）' &&
+        movedPlan.focusedEntry === 'plan:plan-a',
+      '总结中可校验并编辑计划，改日期后移动计划并展开目标日期',
+    );
+
+    await openSummaryDay('2026-12-26');
+    await evaluate("document.querySelector('[data-summary-entry=\"record:record-b\"]')?.click()");
+    await waitFor(
+      "Boolean(document.querySelector('.habit-sheet[aria-label=\"编辑记录事项\"]'))",
+      '点击记录事项后未打开编辑弹层',
+    );
+    await fillSummaryEditor({
+      date: '2026-12-28',
+      startTime: '10:15',
+      endTime: '11:15',
+      activity: '记录 B（已编辑）',
+      detail: '新的记录做法',
+    });
+    await evaluate("document.querySelector('.habit-sheet form').requestSubmit()");
+    await waitFor("!document.querySelector('.habit-sheet')", '记录编辑保存后弹层未关闭');
+    await delay(60);
+    const movedRecord = await evaluate(`({
+      expanded: document.querySelector('.daily-toggle[aria-expanded="true"]')?.dataset.dateToggle,
+      record: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]')
+        .find((item) => item.id === 'record-b'),
+      occurrences: document.querySelectorAll('[data-summary-entry="record:record-b"]').length,
+    })`);
+    check(
+      movedRecord.expanded === '2026-12-28' &&
+        movedRecord.occurrences === 1 &&
+        movedRecord.record.startTime === '2026-12-28T10:15' &&
+        movedRecord.record.endTime === '2026-12-28T11:15' &&
+        movedRecord.record.durationMinutes === 60 &&
+        movedRecord.record.activity === '记录 B（已编辑）' &&
+        movedRecord.record.detail === '新的记录做法' &&
+        movedRecord.record.createdAt === editFixtureRecords[1].createdAt,
+      '总结中可编辑记录日期、时间与内容并自动重算时长',
+    );
+
+    await openSummaryDay('2026-12-26');
+    await evaluate(`(() => {
+      const row = document.querySelector('[data-summary-entry="plan:plan-b"]');
+      row.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Enter',
+        bubbles: true,
+        cancelable: true,
+      }));
+    })()`);
+    await waitFor(
+      "Boolean(document.querySelector('.habit-sheet[aria-label=\"编辑计划事项\"]'))",
+      '键盘操作未打开计划编辑弹层',
+    );
+    await evaluate(`[...document.querySelectorAll('.habit-sheet button')]
+      .find((button) => button.textContent?.trim() === '删除').click()`);
+    await waitFor(
+      "Boolean(document.querySelector('.confirm-dialog'))",
+      '删除计划前未出现确认弹窗',
+    );
+    await evaluate("document.querySelector('.confirm-dialog__confirm').click()");
+    await delay(60);
+    const afterSummaryPlanDelete = await evaluate(`({
+      plans: JSON.parse(localStorage.getItem('timebook.plans.v1') || '[]'),
+      sheetClosed: !document.querySelector('.habit-sheet'),
+      confirmClosed: !document.querySelector('.confirm-dialog'),
+      sourceStillExists: Boolean(document.querySelector('[data-date-toggle="2026-12-26"]')),
+    })`);
+    check(
+      afterSummaryPlanDelete.sheetClosed &&
+        afterSummaryPlanDelete.confirmClosed &&
+        afterSummaryPlanDelete.sourceStillExists &&
+        afterSummaryPlanDelete.plans.length === 1 &&
+        afterSummaryPlanDelete.plans[0].date === '2026-12-27',
+      '总结中可确认删除计划事项，空日计划被移除但同日期记录仍保留',
+    );
+
+    await setSummaryData(editFixtureRecords, editFixturePlans);
+    const exportSummaryFiles = await evaluate(`(async () => {
+      const originalCreate = URL.createObjectURL;
+      const originalRevoke = URL.revokeObjectURL;
+      const originalClick = HTMLAnchorElement.prototype.click;
+      let lastBlob;
+      let lastDownload;
+      URL.createObjectURL = (blob) => {
+        lastBlob = blob;
+        return 'blob:timebook-summary';
+      };
+      URL.revokeObjectURL = () => {};
+      HTMLAnchorElement.prototype.click = function click() {
+        lastDownload = this.download;
+      };
+      const output = {};
+      const trigger = document.querySelector('.record-transfer-trigger');
+      for (const [format, label] of [
+        ['md', 'Markdown'],
+        ['txt', 'Text'],
+        ['html', 'HTML'],
+        ['json', 'JSON'],
+      ]) {
+        trigger.click();
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        document.querySelector(
+          \`.record-transfer-format[data-export-format="\${format}"]\`,
+        ).click();
+        output[label] = {
+          filename: lastDownload,
+          content: await lastBlob.text(),
+        };
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+      URL.createObjectURL = originalCreate;
+      URL.revokeObjectURL = originalRevoke;
+      HTMLAnchorElement.prototype.click = originalClick;
+      return output;
+    })()`);
+    const dailyBackup = JSON.parse(exportSummaryFiles.JSON.content);
+    check(
+      dailyBackup.schema === 'timebook.daily-summaries' &&
+        dailyBackup.days.length === 1 &&
+        dailyBackup.days[0].plan.items.length === 2 &&
+        dailyBackup.days[0].records.length === 3 &&
+        exportSummaryFiles.Markdown.content.includes('计划 A') &&
+        exportSummaryFiles.Markdown.content.includes('记录 A') &&
+        exportSummaryFiles.Text.content.includes('计划 B') &&
+        exportSummaryFiles.Text.content.includes('记录 B') &&
+        exportSummaryFiles.HTML.content.includes('summary-table--plan') &&
+        exportSummaryFiles.HTML.content.includes('summary-table--record'),
+      '四格式导出均以每日表同时包含计划与记录且每项只出现一次',
+    );
+
+    const roundTripCases = [
+      ['json', 'JSON', 'application/json'],
+      ['md', 'Markdown', 'text/markdown'],
+      ['txt', 'Text', 'text/plain'],
+      ['html', 'HTML', 'text/html'],
+    ];
+    for (const [extension, outputKey, mimeType] of roundTripCases) {
+      await setSummaryData([], []);
+      const message = await importRecordsFile(
+        `roundtrip.${extension}`,
+        exportSummaryFiles[outputKey].content,
+        mimeType,
+      );
+      const roundTripState = await evaluate(`({
+        plans: JSON.parse(localStorage.getItem('timebook.plans.v1') || '[]'),
+        records: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]'),
+      })`);
+      check(
+        message === '已导入 1 份日表，2项计划、3条记录' &&
+          roundTripState.plans.length === 1 &&
+          roundTripState.plans[0].items.length === 2 &&
+          roundTripState.records.length === 3 &&
+          (extension === 'json'
+            ? roundTripState.plans[0].items[0].id === 'plan-a' &&
+              roundTripState.records.some((record) => record.id === 'record-a')
+            : roundTripState.plans[0].items.every((item) =>
+                item.id.startsWith('import-plan-')) &&
+              roundTripState.records.every((record) =>
+                record.id.startsWith('import-'))),
+        `${extension} 每日总结表可完整往返导入计划和记录`,
+      );
+      if (extension === 'json') {
+        const duplicateMessage = await importRecordsFile(
+          'roundtrip-duplicate.json',
+          exportSummaryFiles[outputKey].content,
+          mimeType,
+        );
+        check(
+          duplicateMessage ===
+            '未导入新数据，跳过 2 项重复计划、3 条重复记录',
+          '每日总结表重复导入时同时跳过重复计划和记录',
+        );
+      }
+    }
+
+    const appendBackup = structuredClone(dailyBackup);
+    const originalPlanA = appendBackup.days[0].plan.items[0];
+    const originalRecordA = appendBackup.days[0].records
+      .find((record) => record.activity === '记录 A');
+    appendBackup.days[0].plan.items = [
+      originalPlanA,
+      {
+        id: 'plan-c',
+        startTime: '13:00',
+        endTime: '14:00',
+        activity: '计划 C',
+        detail: '计划做法 C',
+      },
+    ];
+    appendBackup.days[0].records = [
+      originalRecordA,
+      {
+        id: 'record-c',
+        startTime: '2026-12-26T13:00',
+        endTime: '2026-12-26T13:30',
+        activity: '记录 C',
+        detail: '记录做法 C',
+        durationMinutes: 30,
+        createdAt: '2026-12-26T13:31:00.000Z',
+      },
+    ];
+    await setSummaryData(editFixtureRecords, editFixturePlans);
+    const appendMessage = await importRecordsFile(
+      'same-day-append.json',
+      JSON.stringify(appendBackup),
+      'application/json',
+    );
+    const appended = await evaluate(`({
+      plan: JSON.parse(localStorage.getItem('timebook.plans.v1') || '[]')
+        .find((item) => item.date === '2026-12-26'),
+      records: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]'),
+    })`);
+    check(
+      appendMessage ===
+        '已导入 1 份日表，1项计划、1条记录，跳过 1 项重复计划、1 条重复记录' &&
+        appended.plan.items.length === 3 &&
+        appended.plan.items[0].id === 'plan-a' &&
+        appended.plan.items[1].id === 'plan-b' &&
+        appended.plan.items[2].id === 'plan-c' &&
+        appended.records.length === 4 &&
+        appended.records.filter((record) => record.activity === '记录 C').length === 1,
+      '同一天已有计划时仅追加不重复计划，并保留本地顺序',
+    );
+
+    await setSummaryData(editFixtureRecords, editFixturePlans);
+    await evaluate(`(() => {
+      window.__timebookOriginalSetItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function setItem(key, value) {
+        if (key === 'timebook.plans.v1') {
+          throw new DOMException('blocked', 'QuotaExceededError');
+        }
+        return window.__timebookOriginalSetItem.call(this, key, value);
+      };
+    })()`);
+    const atomicFailureMessage = await importRecordsFile(
+      'plan-storage-failure.json',
+      JSON.stringify(appendBackup),
+      'application/json',
+    );
+    const atomicFailureState = await evaluate(`(() => {
+      const state = {
+        records: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]').length,
+        plans: JSON.parse(localStorage.getItem('timebook.plans.v1') || '[]')
+          .flatMap((plan) => plan.items).length,
+        dialogOpen: Boolean(document.querySelector('.record-transfer-dialog')),
+        summaryButtons: document.querySelectorAll('.daily-toggle').length,
+      };
+      Storage.prototype.setItem = window.__timebookOriginalSetItem;
+      delete window.__timebookOriginalSetItem;
+      return state;
+    })()`);
+    check(
+      atomicFailureMessage === '导入失败，浏览器存储空间不可用或已满' &&
+        atomicFailureState.records === 3 &&
+        atomicFailureState.plans === 2 &&
+        atomicFailureState.dialogOpen &&
+        atomicFailureState.summaryButtons === 1,
+      '计划存储失败时回滚已写入记录且不修改当前总结',
     );
 
     await delay(150);

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
-export const SWIPE_ROUTES = ['/', '/plans', '/records', '/summary'] as const;
+export const SWIPE_ROUTES = ['/', '/plans', '/summary'] as const;
 
 interface Gesture {
   id: number;
@@ -25,8 +25,10 @@ export function useSwipePages(
   const activeIndex = index < 0 ? 0 : index;
 
   useEffect(() => {
-    if (index < 0) navigate('/', { replace: true });
-  }, [index, navigate]);
+    if (index < 0) {
+      navigate(location.pathname === '/records' ? '/summary' : '/', { replace: true });
+    }
+  }, [index, location.pathname, navigate]);
 
   useEffect(() => {
     const page = pageRef.current;
@@ -66,7 +68,8 @@ export function useSwipePages(
       }
       if (event.cancelable) event.preventDefault();
       const width = page.clientWidth || innerWidth;
-      const hasTarget = dx < 0 ? activeIndex < 3 : activeIndex > 0;
+      const hasTarget =
+        dx < 0 ? activeIndex < SWIPE_ROUTES.length - 1 : activeIndex > 0;
       state.offset = Math.max(-width, Math.min(width,
         hasTarget ? dx : Math.sign(dx) * Math.min(Math.abs(dx) * 0.22, 36)));
       track.style.transform = `translate3d(calc(-${activeIndex * 100}% ${
@@ -81,7 +84,8 @@ export function useSwipePages(
       const distance = Math.abs(state.offset);
       const speed = distance / Math.max(1, performance.now() - state.time);
       const next = activeIndex + (state.offset < 0 ? 1 : -1);
-      const shouldTurn = next >= 0 && next < 4 && state.offset !== 0 &&
+      const shouldTurn =
+        next >= 0 && next < SWIPE_ROUTES.length && state.offset !== 0 &&
         (distance >= Math.min(72, Math.max(40, width * 0.15)) ||
           (distance >= 18 && speed >= 0.25));
       const suppress = (click: MouseEvent) => {

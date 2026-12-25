@@ -7,7 +7,6 @@ import { TimebookProvider } from './context';
 import { useSwipePages } from './hooks/useSwipePages';
 import DailySummaryPage from './pages/DailySummaryPage';
 import PlanPage from './pages/PlanPage';
-import RecordsPage from './pages/RecordsPage';
 import TimerPage from './pages/TimerPage';
 import {
   readHabits, readPlanHabits, readPlans, readRecords,
@@ -17,7 +16,6 @@ import {
 const NAV = [
   ['/', '事项', TimerPage],
   ['/plans', '计划', PlanPage],
-  ['/records', '记录', RecordsPage],
   ['/summary', '总结', DailySummaryPage],
 ] as const;
 

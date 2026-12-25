@@ -4,8 +4,8 @@ import { createPortal } from 'react-dom';
 import { useTimebook } from '../context';
 import { downloadExport } from '../lib/export';
 import type { ExportFormat } from '../lib/export';
-import { mergeImportedRecords, parseRecordsFile } from '../lib/import';
-import { writeRecords } from '../lib/storage';
+import { mergeImportedData, parseDataFile } from '../lib/import';
+import { writePlans, writeRecords } from '../lib/storage';
 import { Button } from './Button';
 import Toast from './Toast';
 import { useDialogFocus } from './useDialogFocus';
@@ -15,7 +15,7 @@ const formats: Array<[ExportFormat, string]> = [
 ];
 
 export default function RecordTransferControl() {
-  const { records, setRecords } = useTimebook();
+  const { records, setRecords, plans, setPlans } = useTimebook();
   const [open, setOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState('');
@@ -46,9 +46,7 @@ export default function RecordTransferControl() {
 
   function output(format: ExportFormat, label: string) {
     try {
-      const sorted = [...records].sort((a, b) =>
-        (Date.parse(b.startTime) || 0) - (Date.parse(a.startTime) || 0));
-      downloadExport(format, sorted);
+      downloadExport(format, records, plans);
       close();
       tell(`已生成 ${label} 文件`);
     } catch {
@@ -62,24 +60,34 @@ export default function RecordTransferControl() {
     if (!picked) return;
     setImporting(true);
     try {
-      const parsed = parseRecordsFile(await picked.text());
-      const merged = mergeImportedRecords(records, parsed.records);
-      if (merged.importedCount && !writeRecords(merged.records)) {
+      const parsed = parseDataFile(await picked.text());
+      const merged = mergeImportedData(records, plans, parsed.days);
+      const recordsChanged = merged.importedRecordCount > 0;
+      const plansChanged = merged.importedPlanCount > 0;
+      if (recordsChanged && !writeRecords(merged.records)) {
         tell('导入失败，浏览器存储空间不可用或已满', 3_400);
         return;
       }
-      if (merged.importedCount) setRecords(merged.records);
+      if (plansChanged && !writePlans(merged.plans)) {
+        if (recordsChanged) writeRecords(records);
+        tell('导入失败，浏览器存储空间不可用或已满', 3_400);
+        return;
+      }
+      if (recordsChanged) setRecords(merged.records);
+      if (plansChanged) setPlans(merged.plans);
       close();
       const skipped = [
-        merged.duplicateCount ? `${merged.duplicateCount} 条重复` : '',
-        parsed.invalidCount ? `${parsed.invalidCount} 条无效` : '',
+        merged.duplicatePlanCount ? `${merged.duplicatePlanCount} 项重复计划` : '',
+        merged.duplicateRecordCount ? `${merged.duplicateRecordCount} 条重复记录` : '',
+        parsed.invalidCount ? `${parsed.invalidCount} 项无效` : '',
       ].filter(Boolean);
-      const suffix = skipped.length ? `，跳过 ${skipped.join('、')}记录` : '';
-      tell(merged.importedCount
-        ? `已导入 ${merged.importedCount} 条记录${suffix}`
+      const suffix = skipped.length ? `，跳过 ${skipped.join('、')}` : '';
+      const imported = merged.importedPlanCount + merged.importedRecordCount;
+      tell(imported
+        ? `已导入 ${merged.importedDayCount} 份日表，${merged.importedPlanCount}项计划、${merged.importedRecordCount}条记录${suffix}`
         : skipped.length
-          ? `未导入新记录${suffix}`
-          : '文件中没有可导入的记录', 3_400);
+          ? `未导入新数据${suffix}`
+          : '文件中没有可导入的数据', 3_400);
     } catch (error) {
       tell(error instanceof Error ? error.message : '导入失败，请检查文件内容', 3_400);
     } finally {
@@ -145,7 +153,7 @@ export default function RecordTransferControl() {
                 disabled={importing}
                 onClick={() => file.current?.click()}
               >
-                {importing ? '导入中…' : '导入记录'}
+                {importing ? '导入中…' : '导入数据'}
               </Button>
               <input
                 ref={file}
@@ -153,7 +161,7 @@ export default function RecordTransferControl() {
                 type="file"
                 tabIndex={-1}
                 accept=".json,.md,.markdown,.txt,.html,.htm,application/json,text/markdown,text/plain,text/html"
-                aria-label="选择要导入的记录文件"
+                aria-label="选择要导入的数据文件"
                 onChange={input}
               />
             </section>

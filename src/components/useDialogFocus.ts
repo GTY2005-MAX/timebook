@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 
+let openDialogCount = 0;
+
 export function useDialogFocus(
   panel: RefObject<HTMLElement>,
   initial: RefObject<HTMLElement>,
@@ -13,6 +15,7 @@ export function useDialogFocus(
   useEffect(() => {
     if (!active) return;
     const root = document.getElementById('root');
+    openDialogCount += 1;
     if (root) root.inert = true;
     initial.current?.focus();
     function key(event: KeyboardEvent) {
@@ -40,7 +43,8 @@ export function useDialogFocus(
     document.addEventListener('keydown', key);
     return () => {
       document.removeEventListener('keydown', key);
-      if (root) root.inert = false;
+      openDialogCount = Math.max(0, openDialogCount - 1);
+      if (root) root.inert = openDialogCount > 0;
     };
   }, [active, initial, panel]);
 }
