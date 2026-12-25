@@ -1107,13 +1107,26 @@ select:disabled {
 }
 
 .plan-save-bar {
-  display: flex;
+  display: grid;
   flex: 0 0 auto;
-  justify-content: flex-end;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .plan-save-bar .button {
-  min-width: 132px;
+  width: 100%;
+  min-width: 0;
+}
+
+.plan-clear-button {
+  border-color: #e4b9b4;
+  background: var(--color-surface);
+  color: var(--color-danger);
+}
+
+.plan-clear-button:hover {
+  border-color: #dc9e98;
+  background: var(--color-danger-soft);
 }
 
 .habit-row__name {

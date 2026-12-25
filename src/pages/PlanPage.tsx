@@ -239,6 +239,13 @@ export default function PlanPage() {
     });
   }
 
+  function clearPlanRows() {
+    const nextRows = [emptyRow()];
+    setRows(nextRows);
+    setActiveRowId(nextRows[0].id);
+    setRowErrors({});
+  }
+
   function savePlan() {
     const errors: Record<string, string> = {};
     const items: PlanItem[] = [];
@@ -435,7 +442,14 @@ export default function PlanPage() {
 
       <div className="plan-save-bar">
         <button
-          className="button button--primary button--wide-mobile"
+          className="button plan-clear-button"
+          type="button"
+          onClick={clearPlanRows}
+        >
+          清空
+        </button>
+        <button
+          className="button button--primary plan-save-button"
           type="button"
           onClick={savePlan}
         >

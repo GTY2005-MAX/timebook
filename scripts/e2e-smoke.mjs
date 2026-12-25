@@ -2522,7 +2522,7 @@ async function run() {
       "document.querySelectorAll('.plan-row').length === 4",
       '第三行完成后未继续自动补空行',
     );
-    await evaluate("document.querySelector('.plan-save-bar button').click()");
+    await evaluate("document.querySelector('.plan-save-button').click()");
     await delay(80);
     const savedPlanState = await evaluate(`(() => {
       const plans = JSON.parse(localStorage.getItem('timebook.plans.v1') || '[]');
@@ -2545,7 +2545,7 @@ async function run() {
     );
 
     await setPlanRow(0, { activity: '写方案（修订）' });
-    await evaluate("document.querySelector('.plan-save-bar button').click()");
+    await evaluate("document.querySelector('.plan-save-button').click()");
     await delay(60);
     const overwrittenPlan = await evaluate(`(() => {
       const plans = JSON.parse(localStorage.getItem('timebook.plans.v1') || '[]');
@@ -2566,11 +2566,21 @@ async function run() {
       activity: '临时日期计划',
       detail: '',
     });
-    await evaluate("document.querySelector('.plan-save-bar button').click()");
+    await evaluate("document.querySelector('.plan-save-button').click()");
     await delay(60);
-    await evaluate("document.querySelector('.plan-row__delete').click()");
+    await evaluate("document.querySelector('.plan-clear-button').click()");
     await delay(80);
-    await evaluate("document.querySelector('.plan-save-bar button').click()");
+    const clearedDraftState = await evaluate(`(() => {
+      const plans = JSON.parse(localStorage.getItem('timebook.plans.v1') || '[]');
+      return {
+        rows: document.querySelectorAll('.plan-row').length,
+        firstEmpty: document.querySelector('.plan-row input[type="text"]')?.value === '',
+        savedStillPresent: plans.some((plan) => plan.date === ${JSON.stringify(planInitial.previousDate)}),
+        buttons: [...document.querySelectorAll('.plan-save-bar button')]
+          .map((button) => button.textContent?.trim()),
+      };
+    })()`);
+    await evaluate("document.querySelector('.plan-save-button').click()");
     await delay(60);
     const datePlans = await evaluate(`(() => {
       const plans = JSON.parse(localStorage.getItem('timebook.plans.v1') || '[]');
@@ -2582,8 +2592,13 @@ async function run() {
     check(
       JSON.stringify(datePlans.dates) ===
         JSON.stringify([planInitial.date]) &&
-        datePlans.currentDate === planInitial.previousDate,
-      '清空某日全部行并保存会删除该日计划且不影响其他日期',
+        datePlans.currentDate === planInitial.previousDate &&
+        clearedDraftState.rows === 1 &&
+        clearedDraftState.firstEmpty &&
+        clearedDraftState.savedStillPresent &&
+        JSON.stringify(clearedDraftState.buttons) ===
+          JSON.stringify(['清空', '保存']),
+      '左右按钮为清空和保存，清空仅重置草稿且保存后删除该日计划',
     );
 
     await changePlanDate(planInitial.date);
