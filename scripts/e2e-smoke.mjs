@@ -2725,6 +2725,8 @@ async function run() {
       const unmatched = document.querySelector('.daily-table__unmatched-group');
       const firstPlan = groups[0]?.querySelector('.daily-table__plan-row');
       const firstRecord = groups[0]?.querySelector('.daily-table__record-row');
+      const firstContentCell = firstPlan?.querySelector('.daily-table__content');
+      const firstContentBounds = firstContentCell?.getBoundingClientRect();
       const recordActivity = firstRecord?.querySelector('.daily-table__activity');
       const recordDetail = firstRecord?.querySelector('.daily-table__detail');
       const planActivity = firstPlan?.querySelector('.daily-table__activity');
@@ -2770,6 +2772,10 @@ async function run() {
         recordDetailColor: recordDetail ? getComputedStyle(recordDetail).color : '',
         durationColor: durations[0] ? getComputedStyle(durations[0]).color : '',
         durationCount: durations.length,
+        timeContentGap: Boolean(timeRangeBounds && firstContentBounds)
+          ? firstContentBounds.left - timeRangeBounds.right
+          : 0,
+        timeColumnWidth: timeCellBounds?.width ?? 0,
         durationCentered: Boolean(
           timeCellBounds &&
           timeRangeBounds &&
@@ -2857,12 +2863,14 @@ async function run() {
         mergedSummary.recordDetailColor === 'rgb(138, 72, 48)' &&
         mergedSummary.durationColor === 'rgb(138, 106, 22)' &&
         mergedSummary.durationCount === 7 &&
+        mergedSummary.timeColumnWidth >= 119 &&
+        mergedSummary.timeContentGap >= 20 &&
         mergedSummary.durationCentered &&
         mergedSummary.noDurationLabels &&
         mergedSummary.noAggregate &&
         mergedSummary.outerSolid === 'solid' &&
         mergedSummary.dashedSeparator === 'dashed',
-      '总结时长去掉文字标签后纵向居中并向右微调 3px 达到视觉居中',
+      '总结左右列间距加宽且时长保持视觉居中、双色与连续边框',
     );
     check(
       /^0px(?: 0px)?$/.test(mergedSummary.borderSpacing) &&

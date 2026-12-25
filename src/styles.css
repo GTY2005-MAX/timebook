@@ -1362,7 +1362,8 @@ select:disabled {
 }
 
 .daily-table td:first-child {
-  width: 96px;
+  width: 120px;
+  padding-right: 24px;
 }
 
 .daily-table td {
@@ -1677,7 +1678,8 @@ select:disabled {
   }
 
   .daily-table td:first-child {
-    width: 88px;
+    width: 120px;
+    padding-right: 24px;
   }
 }
 
