@@ -72,7 +72,11 @@ export default function PlanPage() {
   const [pendingDate, setPendingDate] = useState<string | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
   const [entering, setEntering] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<{ id: string; shift: number } | null>(null);
+  const [removing, setRemoving] = useState<{
+    id: string;
+    shift: number;
+    phase: 'exit' | 'merge';
+  } | null>(null);
   const [notice, setNotice] = useState('');
   const noticeTimer = useRef<number | null>(null);
   const clearRef = useRef<HTMLButtonElement>(null);
@@ -107,22 +111,8 @@ export default function PlanPage() {
     const frame = window.requestAnimationFrame(() => {
       const group = document.getElementById(`plan-row-group-${entering}`);
       const add = group?.querySelector<HTMLElement>('.plan-row__add');
-      const scroller = group?.closest('.plan-editor-scroll');
-      if (!add || !(scroller instanceof HTMLElement)) return;
-      const addBox = add.getBoundingClientRect();
-      const scrollBox = scroller.getBoundingClientRect();
-      const margin = 8;
-      let target = scroller.scrollTop;
-      if (addBox.bottom > scrollBox.bottom - margin) {
-        target += addBox.bottom - scrollBox.bottom + margin;
-      } else if (addBox.top < scrollBox.top + margin) {
-        target -= scrollBox.top - addBox.top + margin;
-      }
-      const maxScroll = scroller.scrollHeight - scroller.clientHeight;
-      target = Math.max(0, Math.min(maxScroll, target));
-      if (target === scroller.scrollTop) return;
-      scroller.scrollTo({
-        top: target,
+      add?.scrollIntoView({
+        block: 'nearest',
         behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
           ? 'auto'
           : 'smooth',
@@ -188,8 +178,13 @@ export default function PlanPage() {
     const gap = rowsElement
       ? Number.parseFloat(getComputedStyle(rowsElement).rowGap) || 0
       : 0;
-    const height = group?.getBoundingClientRect().height ?? 0;
-    setRemoving({ id, shift: -(height + gap) });
+    const targetIndex = rows.findIndex((row) => row.id === id);
+    const hasFollowing = targetIndex >= 0 && targetIndex < rows.length - 1;
+    const measuredElement = hasFollowing
+      ? group
+      : group?.querySelector<HTMLElement>('.plan-row');
+    const height = measuredElement?.getBoundingClientRect().height ?? 0;
+    setRemoving({ id, shift: -(height + gap), phase: 'exit' });
     if (entering === id) setEntering(null);
   }
 
@@ -206,6 +201,7 @@ export default function PlanPage() {
       return copy;
     });
     setRemoving(null);
+    if (rows.length === 1) setEntering(next[0].id);
   }
 
   function addAfter(id: string) {
@@ -306,13 +302,16 @@ export default function PlanPage() {
         <div className={`plan-rows${removing ? ' is-removing' : ''}`}>
           {rows.map((row, index) => {
             const error = errors[row.id];
-            const shiftsUp = removingIndex >= 0 && index > removingIndex;
+            const isRemoving = removing?.id === row.id;
+            const shiftsUp =
+              removing?.phase === 'merge' &&
+              rows.length > 1 &&
+              (index > removingIndex ||
+                (isRemoving && removingIndex === rows.length - 1));
             return (
               <div
                 id={`plan-row-group-${row.id}`}
                 className={`plan-row-group${
-                  removing?.id === row.id ? ' is-removing' : ''
-                }${
                   shiftsUp ? ' is-shifting-up' : ''
                 }`}
                 key={row.id}
@@ -323,22 +322,39 @@ export default function PlanPage() {
                   : undefined}
                 onFocus={() => setActiveId(row.id)}
                 onAnimationEnd={(event) => {
-                  if (event.target === event.currentTarget && removing?.id === row.id) {
-                    finishRemove(row.id);
-                  }
+                  if (event.target !== event.currentTarget || !removing) return;
+                  const immediateFollower = index === removingIndex + 1;
+                  const finalFollower =
+                    isRemoving && removingIndex === rows.length - 1;
+                  if (
+                    removing.phase === 'merge' &&
+                    shiftsUp &&
+                    (immediateFollower || finalFollower)
+                  ) finishRemove(removing.id);
                 }}
               >
                 <article
                   className={`plan-row card${active?.id === row.id ? ' is-active' : ''}${
                     entering === row.id ? ' is-entering' : ''
+                  }${
+                    isRemoving ? ' is-removing' : ''
                   }`}
                   onAnimationEnd={(event) => {
-                    if (event.target !== event.currentTarget || entering !== row.id) return;
-                    const input = document.getElementById(`${row.id}-activity`);
-                    if (input instanceof HTMLInputElement) {
-                      input.focus({ preventScroll: true });
+                    if (event.target !== event.currentTarget) return;
+                    if (entering === row.id) {
+                      const input = document.getElementById(`${row.id}-activity`);
+                      if (input instanceof HTMLInputElement) {
+                        input.focus({ preventScroll: true });
+                      }
+                      setEntering(null);
                     }
-                    setEntering(null);
+                    if (isRemoving && removing?.phase === 'exit') {
+                      if (rows.length === 1) {
+                        finishRemove(row.id);
+                      } else {
+                        setRemoving({ ...removing, phase: 'merge' });
+                      }
+                    }
                   }}
                 >
                   <div className="plan-row__fields">

@@ -377,7 +377,7 @@ export default function DailySummaryPage() {
   }, [days, expanded]);
 
   function focusAfterChange(key: string | null, date: string) {
-    window.setTimeout(() => {
+    window.requestAnimationFrame(() => {
       if (key) {
         const row = [...document.querySelectorAll<HTMLElement>('[data-summary-entry]')]
           .find((item) => item.dataset.summaryEntry === key);
@@ -389,7 +389,7 @@ export default function DailySummaryPage() {
       const toggle = [...document.querySelectorAll<HTMLButtonElement>('[data-date-toggle]')]
         .find((item) => item.dataset.dateToggle === date);
       (toggle ?? document.getElementById('summary-title'))?.focus();
-    }, 0);
+    });
   }
 
   function finish(key: string | null, date: string) {

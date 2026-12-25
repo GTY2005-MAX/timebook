@@ -2740,6 +2740,11 @@ async function run() {
       "document.querySelectorAll('.plan-row').length === 3",
       '点击第二行添加按钮后未插入新行',
     );
+    const planPlusBeforeDelete = await evaluate(`(() => {
+      const add = document.querySelector('.plan-row__add');
+      const scroller = add?.closest('.plan-editor-scroll');
+      return add.getBoundingClientRect().top + scroller.scrollTop;
+    })()`);
     await evaluate(
       "document.querySelectorAll('.plan-row')[1].querySelector('.plan-row__delete').click()",
     );
@@ -2748,21 +2753,43 @@ async function run() {
       const groups = document.querySelectorAll('.plan-row-group');
       const group = groups[1];
       const following = groups[2];
-      const style = getComputedStyle(group);
+      const card = group?.querySelector('.plan-row');
+      const style = getComputedStyle(card);
       const followingStyle = getComputedStyle(following);
       return {
         visible: Boolean(group),
-        removing: group?.classList.contains('is-removing') === true,
+        removing: card?.classList.contains('is-removing') === true,
         animationName: style.animationName,
         animationDuration: style.animationDuration,
         maxHeight: style.maxHeight,
-        followingShifts:
-          following?.classList.contains('is-shifting-up') === true &&
-          followingStyle.animationName === 'plan-row-shift-up' &&
-          followingStyle.animationDuration === '0.18s' &&
-          followingStyle.transform !== 'none',
+        followingWaits:
+          following?.classList.contains('is-shifting-up') !== true &&
+          followingStyle.animationName === 'none',
+        plusStaysStill:
+          Math.abs(
+            document.querySelector('.plan-row__add').getBoundingClientRect().top +
+            document.querySelector('.plan-editor-scroll').scrollTop -
+            ${JSON.stringify(planPlusBeforeDelete)}
+          ) <= 1,
         contentBlocked:
           getComputedStyle(group.closest('.plan-rows')).pointerEvents === 'none',
+      };
+    })()`);
+    await waitFor(
+      "document.querySelectorAll('.plan-row-group')[2]?.classList.contains('is-shifting-up') === true",
+      '计划卡片完全消失后未开始向上合并',
+    );
+    await delay(30);
+    const mergingPlanRows = await evaluate(`(() => {
+      const groups = document.querySelectorAll('.plan-row-group');
+      const card = groups[1]?.querySelector('.plan-row');
+      const following = groups[2];
+      const followingStyle = getComputedStyle(following);
+      return {
+        cardGone: getComputedStyle(card).opacity === '0',
+        animationName: followingStyle.animationName,
+        animationDuration: followingStyle.animationDuration,
+        moving: followingStyle.transform !== 'none',
       };
     })()`);
     await waitFor(
@@ -2775,21 +2802,32 @@ async function run() {
       lastEmpty: document.querySelectorAll('.plan-row')[1]?.querySelector('input[type="text"]')?.value === '',
       lastStart: document.querySelectorAll('.plan-row')[1]?.querySelectorAll('input[type="time"]')[0]?.value,
       lastEnd: document.querySelectorAll('.plan-row')[1]?.querySelectorAll('input[type="time"]')[1]?.value,
+      plusTop:
+        document.querySelector('.plan-row__add')?.getBoundingClientRect().top +
+        document.querySelector('.plan-editor-scroll').scrollTop,
     })`);
-    check(
+    const smoothPlanDelete =
       afterPlanDelete.count === 2 &&
         deletingPlanRow.visible &&
         deletingPlanRow.removing &&
         deletingPlanRow.animationName === 'plan-row-collapse' &&
-        deletingPlanRow.animationDuration === '0.18s' &&
+        deletingPlanRow.animationDuration === '0.15s' &&
         deletingPlanRow.maxHeight === 'none' &&
-        deletingPlanRow.followingShifts &&
+        deletingPlanRow.followingWaits &&
+        deletingPlanRow.plusStaysStill &&
         deletingPlanRow.contentBlocked &&
+        mergingPlanRows.cardGone &&
+        mergingPlanRows.animationName === 'plan-row-shift-up' &&
+        mergingPlanRows.animationDuration === '0.15s' &&
+        mergingPlanRows.moving &&
         afterPlanDelete.firstActivity === '写方案' &&
         afterPlanDelete.lastEmpty &&
         afterPlanDelete.lastStart === '11:00' &&
-        afterPlanDelete.lastEnd === '11:00',
-      '删除计划行只动画变形与透明度，后续行同步上移并在移除后保持继承',
+        afterPlanDelete.lastEnd === '11:00' &&
+        afterPlanDelete.plusTop < planPlusBeforeDelete;
+    check(
+      smoothPlanDelete,
+      '删除时卡片先向上缩小消失，随后后续行与加号再上移补位',
     );
 
     await setPlanRow(1, { start: '11:10', end: '11:40' });
@@ -2860,25 +2898,14 @@ async function run() {
           addBox.bottom <= scrollBox.bottom + 1,
       };
     })()`);
-    await delay(450);
-    const finalPlanScroll = await evaluate(`(() => {
+    await waitFor(`(() => {
       const scroller = document.querySelector('.plan-editor-scroll');
       const add = document.querySelectorAll('.plan-row-group')[3]?.querySelector('.plan-row__add');
       const addBox = add?.getBoundingClientRect();
       const scrollBox = scroller.getBoundingClientRect();
-      return {
-        scrollTop: scroller.scrollTop,
-        scrollTopLimit: scroller.scrollHeight - scroller.clientHeight,
-        scrollBox: { top: scrollBox.top, bottom: scrollBox.bottom },
-        addBox: addBox ? { top: addBox.top, bottom: addBox.bottom } : null,
-        visible: Boolean(addBox) &&
-          addBox.top >= scrollBox.top - 1 &&
-          addBox.bottom <= scrollBox.bottom + 1,
-      };
-    })()`);
-    if (!(finalPlanScroll.scrollTop > 0 && finalPlanScroll.visible)) {
-      throw new Error(`新增计划后未向下滚动显示唯一加号：${JSON.stringify(finalPlanScroll)}`);
-    }
+      return scroller.scrollTop > 0 && Boolean(addBox) &&
+        addBox.top >= scrollBox.top - 1 && addBox.bottom <= scrollBox.bottom + 1;
+    })()`, '新增计划后未向下滚动显示唯一加号');
     check(
       scrollingPlanAdd.scrollTop > 0 &&
         scrollingPlanAdd.entering &&
@@ -3772,14 +3799,17 @@ async function run() {
       };
     })()`);
     await waitFor("!document.querySelector('.habit-sheet')", '计划编辑保存后弹层未关闭');
-    await delay(60);
+    await waitFor(
+      "document.activeElement?.dataset?.summaryEntry === 'plan:plan-a'",
+      '计划编辑保存后未把焦点放到目标事项',
+    );
     const movedPlan = await evaluate(`({
       expanded: document.querySelector('.daily-toggle[aria-expanded="true"]')?.dataset.dateToggle,
       plans: JSON.parse(localStorage.getItem('timebook.plans.v1') || '[]'),
       focusedEntry: document.activeElement?.dataset?.summaryEntry,
       activity: document.querySelector('[data-summary-entry="plan:plan-a"] .daily-table__activity')?.textContent?.trim(),
     })`);
-    check(
+    const summaryPlanEdit =
       invalidEditError === '结束时间不能早于开始时间' &&
         movedPlan.expanded === '2026-12-27' &&
         movedPlan.plans.length === 2 &&
@@ -3795,7 +3825,9 @@ async function run() {
         planClosingState.dialogVisible &&
         planClosingState.closing &&
         planClosingState.animationName === 'summary-edit-pop-out' &&
-        planClosingState.animationDuration === '0.15s',
+        planClosingState.animationDuration === '0.15s';
+    check(
+      summaryPlanEdit,
       '总结中可校验并编辑计划，关闭前快速缩小再移动并展开目标日期',
     );
 
