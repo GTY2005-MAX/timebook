@@ -2399,6 +2399,7 @@ async function run() {
       const end = fields.querySelectorAll('input[type="time"]')[1];
       const activity = fields.querySelector('input[type="text"]');
       const detail = row.querySelector('.plan-row__detail');
+      const add = row.querySelector('.plan-row__add');
       const remove = row.querySelector('.plan-row__delete');
       const detailRow = row.querySelector('.plan-row__detail-row');
       const timerTime = document.querySelector('.timer-page #start-time');
@@ -2430,6 +2431,7 @@ async function run() {
       const startBox = box(start);
       const endBox = box(end);
       const activityBox = box(activity);
+      const addBox = box(add);
       const editStyle = getComputedStyle(
         start,
         '::-webkit-datetime-edit',
@@ -2442,14 +2444,21 @@ async function run() {
         activityWidth: activityBox.width,
         detailHeight: detailBox.height,
         detailBelowFields: detailBox.top >= fieldsBox.bottom,
+        addSharesDetailRow:
+          Math.abs(detailBox.top - addBox.top) <= 1 &&
+          Math.abs(detailBox.bottom - addBox.bottom) <= 1 &&
+          Math.abs(detailRowBox.top - addBox.top) <= 1,
+        addBeforeDetail: addBox.right < detailBox.left,
+        addUsesReservedSpace:
+          Math.abs(addBox.width - 44) <= 1 &&
+          detailBox.width >= addBox.width + removeBox.width,
         deleteSharesDetailRow:
           Math.abs(detailBox.top - removeBox.top) <= 1 &&
           Math.abs(detailBox.bottom - removeBox.bottom) <= 1 &&
           Math.abs(detailRowBox.top - detailBox.top) <= 1,
         detailBeforeDelete: detailBox.right < removeBox.left,
         deleteUsesReservedSpace:
-          Math.abs(removeBox.width - 56) <= 1 &&
-          detailBox.width >= removeBox.width * 3,
+          Math.abs(removeBox.width - 56) <= 1,
         noHorizontalOverflow:
           row.scrollWidth <= row.clientWidth &&
           fields.scrollWidth <= fields.clientWidth &&
@@ -2460,7 +2469,9 @@ async function run() {
           endBox.left >= fieldsBox.left &&
           endBox.right <= fieldsBox.right &&
           activityBox.left >= fieldsBox.left &&
-          activityBox.right <= fieldsBox.right,
+          activityBox.right <= fieldsBox.right &&
+          addBox.left >= detailRowBox.left &&
+          addBox.right <= detailRowBox.right,
         planTimeTypography: typography(start),
         timerTimeTypography: typography(timerTime),
         planTimeCentering: {
@@ -2506,6 +2517,9 @@ async function run() {
         activityUsesHalfRow &&
         compactPlanLayout.detailHeight <= 42 &&
         compactPlanLayout.detailBelowFields &&
+        compactPlanLayout.addSharesDetailRow &&
+        compactPlanLayout.addBeforeDetail &&
+        compactPlanLayout.addUsesReservedSpace &&
         compactPlanLayout.deleteSharesDetailRow &&
         compactPlanLayout.detailBeforeDelete &&
         compactPlanLayout.deleteUsesReservedSpace &&
@@ -2522,7 +2536,7 @@ async function run() {
           JSON.stringify(
             sharedTimeStyle(compactPlanLayout.timerTimeTypography),
           ),
-      '320px 下计划行按 1:1:2 排列，具体做法与预留删除位同排且时间小字居中',
+      '320px 下计划行按 1:1:2 排列，添加、具体做法与删除同排且时间小字居中',
     );
 
     await evaluate(
@@ -2618,22 +2632,51 @@ async function run() {
       activity: '写方案',
       detail: '先列提纲',
     });
+    check(
+      (await evaluate(
+        "document.querySelectorAll('.plan-row').length === 1",
+      )) &&
+        (await evaluate(
+          "document.querySelector('.plan-row__add')?.getAttribute('aria-label') === '在第 1 行后添加计划'",
+        )),
+      '填写完当前计划后不会自动加行，添加按钮保留在具体做法左侧',
+    );
+    await evaluate(
+      "document.querySelector('.plan-row__add').click()",
+    );
     await waitFor(
       "document.querySelectorAll('.plan-row').length === 2",
-      '填写完第一行后未自动出现下一空行',
+      '点击添加后未出现下一计划行',
     );
+    await delay(35);
     const inheritedAfterFirst = await evaluate(`(() => {
       const next = document.querySelectorAll('.plan-row')[1];
       const times = next?.querySelectorAll('input[type="time"]') ?? [];
+      const animation = next?.getAnimations()
+        .find((item) => item.animationName === 'plan-row-unfold');
       return {
         start: times[0]?.value,
         end: times[1]?.value,
+        entering: next?.classList.contains('is-entering') === true,
+        animationName: animation?.animationName,
+        animationDuration: animation?.effect?.getTiming().duration,
       };
     })()`);
+    await waitFor(
+      "document.activeElement === document.querySelectorAll('.plan-row')[1]?.querySelector('input[type=\"text\"]')",
+      '新计划展开结束后未聚焦事项输入框',
+    );
+    const focusedAddedRow = await evaluate(
+      "document.activeElement === document.querySelectorAll('.plan-row')[1]?.querySelector('input[type=\"text\"]')",
+    );
     check(
       inheritedAfterFirst.start === '11:00' &&
-        inheritedAfterFirst.end === '11:00',
-      '自动新增的计划行继承上一项的结束时间作为起止时间',
+        inheritedAfterFirst.end === '11:00' &&
+        inheritedAfterFirst.entering &&
+        inheritedAfterFirst.animationName === 'plan-row-unfold' &&
+        inheritedAfterFirst.animationDuration === 220 &&
+        focusedAddedRow,
+      '点击添加后新行继承上一项时间，以小卡片展开并在结束后聚焦事项',
     );
     await setPlanRow(0, { end: '11:05' });
     const syncedInheritedTimes = await evaluate(`(() => {
@@ -2652,6 +2695,17 @@ async function run() {
       end: '11:40',
     });
     await applyPlanTemplate(1);
+    await setPlanRow(0, { end: '11:00' });
+    const editedInherited = await evaluate(`(() => {
+      const times = document.querySelectorAll('.plan-row')[1]
+        ?.querySelectorAll('input[type="time"]') ?? [];
+      return { start: times[0]?.value, end: times[1]?.value };
+    })()`);
+    check(
+      editedInherited.start === '11:10' &&
+        editedInherited.end === '11:40',
+      '继承行编辑后保留自己的时间，不再跟随上一项变化',
+    );
     const autoRows = await evaluate(`(() => {
       const rows = [...document.querySelectorAll('.plan-row')];
       const second = rows[1];
@@ -2661,27 +2715,28 @@ async function run() {
         end: second.querySelectorAll('input[type="time"]')[1]?.value,
         activity: second.querySelector('input[type="text"]')?.value,
         detail: second.querySelector('textarea')?.value,
-        lastEmpty: rows.at(-1)?.querySelector('input[type="text"]')?.value === '',
-        nextStart: rows.at(-1)?.querySelectorAll('input[type="time"]')[0]?.value,
-        nextEnd: rows.at(-1)?.querySelectorAll('input[type="time"]')[1]?.value,
       };
     })()`);
     check(
-      autoRows.count === 3 &&
+      autoRows.count === 2 &&
         autoRows.start === '11:10' &&
         autoRows.end === '11:40' &&
         autoRows.activity === '计划模板' &&
-        autoRows.detail === '模板做法\n第二行' &&
-        autoRows.lastEmpty &&
-        autoRows.nextStart === '11:40' &&
-        autoRows.nextEnd === '11:40',
-      '计划行填完后按上一项结束时间自动加行，常用事项只替换目标行',
+        autoRows.detail === '模板做法\n第二行',
+      '填完计划行后保持当前行数，常用事项只替换目标行',
     );
 
     await evaluate(
+      "document.querySelectorAll('.plan-row')[1].querySelector('.plan-row__add').click()",
+    );
+    await waitFor(
+      "document.querySelectorAll('.plan-row').length === 3",
+      '点击第二行添加按钮后未插入新行',
+    );
+    await evaluate(
       "document.querySelectorAll('.plan-row')[1].querySelector('.plan-row__delete').click()",
     );
-    await delay(80);
+    await delay(50);
     const afterPlanDelete = await evaluate(`({
       count: document.querySelectorAll('.plan-row').length,
       firstActivity: document.querySelectorAll('.plan-row')[0]?.querySelector('input[type="text"]')?.value,
@@ -2700,16 +2755,19 @@ async function run() {
 
     await setPlanRow(1, { start: '11:10', end: '11:40' });
     await applyPlanTemplate(1);
+    await evaluate(
+      "document.querySelectorAll('.plan-row')[1].querySelector('.plan-row__add').click()",
+    );
+    await waitFor(
+      "document.querySelectorAll('.plan-row').length === 3",
+      '点击第二行添加按钮后未继续插入新行',
+    );
     await setPlanRow(2, {
       start: '14:00',
       end: '14:30',
       activity: '无记录计划',
       detail: '',
     });
-    await waitFor(
-      "document.querySelectorAll('.plan-row').length === 4",
-      '第三行完成后未继续自动补空行',
-    );
     await evaluate("document.querySelector('.plan-save-button').click()");
     await delay(80);
     const savedPlanState = await evaluate(`(() => {
@@ -2718,9 +2776,9 @@ async function run() {
         toast: document.querySelector('.toast')?.textContent?.trim(),
         plan: plans.find((item) => item.date === ${JSON.stringify(planInitial.date)}),
         rows: document.querySelectorAll('.plan-row').length,
-        lastEmpty: document.querySelectorAll('.plan-row')[3]?.querySelector('input[type="text"]')?.value === '',
-        lastStart: document.querySelectorAll('.plan-row')[3]?.querySelectorAll('input[type="time"]')[0]?.value,
-        lastEnd: document.querySelectorAll('.plan-row')[3]?.querySelectorAll('input[type="time"]')[1]?.value,
+        lastActivity: document.querySelectorAll('.plan-row')[2]?.querySelector('input[type="text"]')?.value,
+        lastStart: document.querySelectorAll('.plan-row')[2]?.querySelectorAll('input[type="time"]')[0]?.value,
+        lastEnd: document.querySelectorAll('.plan-row')[2]?.querySelectorAll('input[type="time"]')[1]?.value,
       };
     })()`);
     check(
@@ -2731,35 +2789,42 @@ async function run() {
         savedPlanState.plan.items[1]?.detail === '模板做法\n第二行' &&
         savedPlanState.plan.items[2]?.activity === '无记录计划' &&
         savedPlanState.plan.items[2]?.detail === '' &&
-        savedPlanState.rows === 4 &&
-        savedPlanState.lastEmpty &&
-        savedPlanState.lastStart === '14:30' &&
+        savedPlanState.rows === 3 &&
+        savedPlanState.lastActivity === '无记录计划' &&
+        savedPlanState.lastStart === '14:00' &&
         savedPlanState.lastEnd === '14:30',
-      '保存计划时忽略继承占位行，并在保存后继续按上一项结束时间加行',
+      '保存计划时只写入已填写的计划行，保存后不自动补空行',
     );
 
+    await evaluate(
+      "document.querySelectorAll('.plan-row')[2].querySelector('.plan-row__add').click()",
+    );
+    await waitFor(
+      "document.querySelectorAll('.plan-row').length === 4",
+      '保存后点击添加未出现新的继承行',
+    );
     await setPlanRow(0, { activity: '写方案（修订）' });
     await evaluate("document.querySelector('.plan-save-button').click()");
     await delay(60);
     const overwrittenPlan = await evaluate(`(() => {
       const plans = JSON.parse(localStorage.getItem('timebook.plans.v1') || '[]');
       const plan = plans.find((item) => item.date === ${JSON.stringify(planInitial.date)});
-      const last = document.querySelectorAll('.plan-row')[3];
+      const last = document.querySelectorAll('.plan-row')[2];
       return {
         count: plans.length,
         items: plan?.items.length,
         activity: plan?.items[0]?.activity,
-        trailingStart: last?.querySelectorAll('input[type="time"]')[0]?.value,
-        trailingEnd: last?.querySelectorAll('input[type="time"]')[1]?.value,
+        rows: document.querySelectorAll('.plan-row').length,
+        lastActivity: last?.querySelector('input[type="text"]')?.value,
       };
     })()`);
     check(
       overwrittenPlan.count === 1 &&
         overwrittenPlan.items === 3 &&
         overwrittenPlan.activity === '写方案（修订）' &&
-        overwrittenPlan.trailingStart === '14:30' &&
-        overwrittenPlan.trailingEnd === '14:30',
-      '同一日期重复保存会整天覆盖而不是追加重复行',
+        overwrittenPlan.rows === 3 &&
+        overwrittenPlan.lastActivity === '无记录计划',
+      '同一日期重复保存会整天覆盖并忽略未编辑的继承占位行',
     );
 
     await changePlanDate(planInitial.previousDate);
@@ -2899,7 +2964,7 @@ async function run() {
     })()`);
     check(
       restoredPlan.activity === '写方案（修订）' &&
-        restoredPlan.trailingStart === '14:30' &&
+        restoredPlan.trailingStart === '14:00' &&
         restoredPlan.trailingEnd === '14:30',
       '确认放弃后会丢弃草稿并恢复该日期已保存计划',
     );

@@ -32,9 +32,9 @@ interface PlanRow extends PlanItem {
   autoFilled?: boolean;
 }
 
-function emptyRow(): PlanRow {
+function emptyRow(id = createId()): PlanRow {
   return {
-    id: createId(),
+    id,
     startTime: '',
     endTime: '',
     activity: '',
@@ -42,10 +42,10 @@ function emptyRow(): PlanRow {
   };
 }
 
-function followingRow(endTime: string): PlanRow {
-  if (!endTime) return emptyRow();
+function followingRow(endTime: string, id?: string): PlanRow {
+  if (!endTime) return emptyRow(id);
   return {
-    ...emptyRow(),
+    ...emptyRow(id),
     startTime: endTime,
     endTime,
     autoFilled: true,
@@ -54,37 +54,27 @@ function followingRow(endTime: string): PlanRow {
 
 function rowsFromPlan(plan?: DailyPlan): PlanRow[] {
   const items = plan?.items.map((item) => ({ ...item })) ?? [];
-  const lastEndTime = items[items.length - 1]?.endTime ?? '';
-  return [...items, followingRow(lastEndTime)];
+  return items.length > 0 ? items : [emptyRow()];
 }
 
-function syncTrailingInheritedRow(rows: PlanRow[]): PlanRow[] {
-  if (rows.length === 0) return rows;
-  const lastIndex = rows.length - 1;
-  const lastRow = rows[lastIndex];
-  if (!lastRow.autoFilled) return rows;
-
-  const previousRow = rows[lastIndex - 1];
-  if (!previousRow) {
-    return [
-      ...rows.slice(0, lastIndex),
-      {
-        ...lastRow,
+function syncInheritedRows(rows: PlanRow[]): PlanRow[] {
+  return rows.map((row, index) => {
+    if (!row.autoFilled) return row;
+    const previousRow = rows[index - 1];
+    if (!previousRow) {
+      return {
+        ...row,
         startTime: '',
         endTime: '',
         autoFilled: false,
-      },
-    ];
-  }
-
-  return [
-    ...rows.slice(0, lastIndex),
-    {
-      ...lastRow,
+      };
+    }
+    return {
+      ...row,
       startTime: previousRow.endTime,
       endTime: previousRow.endTime,
-    },
-  ];
+    };
+  });
 }
 
 function rowIsEmpty(row: PlanItem | PlanRow): boolean {
@@ -97,14 +87,6 @@ function rowIsEmpty(row: PlanItem | PlanRow): boolean {
       !row.detail.trim()
     )
   );
-}
-
-function rowCanAutoAppend(row: PlanItem): boolean {
-  const duration = calculateClockDurationMinutes(
-    row.startTime,
-    row.endTime,
-  );
-  return duration !== null && duration >= 0 && Boolean(row.activity.trim());
 }
 
 function planSignature(items: PlanItem[]): string {
@@ -143,6 +125,7 @@ export default function PlanPage() {
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [pendingDate, setPendingDate] = useState<string | null>(null);
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
+  const [enteringRowId, setEnteringRowId] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const noticeTimerRef = useRef<number | null>(null);
   const clearButtonRef = useRef<HTMLButtonElement>(null);
@@ -189,21 +172,6 @@ export default function PlanPage() {
   }, [hasUnsavedChanges, isPlanRoute]);
 
   useEffect(() => {
-    if (
-      rows.length === 0 ||
-      !rowCanAutoAppend(rows[rows.length - 1])
-    ) {
-      return;
-    }
-    setRows((current) => {
-      const lastRow = current[current.length - 1];
-      return lastRow && rowCanAutoAppend(lastRow)
-        ? [...current, followingRow(lastRow.endTime)]
-        : current;
-    });
-  }, [rows]);
-
-  useEffect(() => {
     if (discardPlanRequest === lastDiscardRequest.current) return;
     lastDiscardRequest.current = discardPlanRequest;
     const nextRows = rowsFromPlan(
@@ -212,6 +180,7 @@ export default function PlanPage() {
     setRows(nextRows);
     setActiveRowId(nextRows[nextRows.length - 1]?.id ?? '');
     setRowErrors({});
+    setEnteringRowId(null);
   }, [discardPlanRequest, plans, selectedDate]);
 
   function showNotice(message: string) {
@@ -234,6 +203,7 @@ export default function PlanPage() {
     setActiveRowId(nextRows[nextRows.length - 1]?.id ?? '');
     setRowErrors({});
     setPendingDate(null);
+    setEnteringRowId(null);
     setPlanIsDirty(false);
   }
 
@@ -282,7 +252,7 @@ export default function PlanPage() {
     const remaining = rows.filter((row) => row.id !== rowId);
     const nextRows =
       remaining.length > 0
-        ? syncTrailingInheritedRow(remaining)
+        ? syncInheritedRows(remaining)
         : [emptyRow()];
     setRows(nextRows);
     if (activeRowId === rowId) {
@@ -295,6 +265,27 @@ export default function PlanPage() {
       delete next[rowId];
       return next;
     });
+    setEnteringRowId((current) => (current === rowId ? null : current));
+  }
+
+  function addRowAfter(rowId: string) {
+    const nextRowId = createId();
+    setRows((current) => {
+      const targetIndex = current.findIndex((row) => row.id === rowId);
+      if (targetIndex < 0) return current;
+      const nextRow = followingRow(
+        current[targetIndex].endTime,
+        nextRowId,
+      );
+      return [
+        ...current.slice(0, targetIndex + 1),
+        nextRow,
+        ...current.slice(targetIndex + 1),
+      ];
+    });
+    setActiveRowId(nextRowId);
+    setEnteringRowId(nextRowId);
+    setRowErrors({});
   }
 
   function applyTemplate(habit: Habit) {
@@ -313,6 +304,7 @@ export default function PlanPage() {
     setRows(nextRows);
     setActiveRowId(nextRows[0].id);
     setRowErrors({});
+    setEnteringRowId(null);
   }
 
   function closeClearConfirm() {
@@ -379,11 +371,11 @@ export default function PlanPage() {
       ];
     });
 
-    const lastEndTime = items[items.length - 1]?.endTime ?? '';
-    const nextRows = [...items, followingRow(lastEndTime)];
+    const nextRows = items.length > 0 ? items : [emptyRow()];
     setRows(nextRows);
     setActiveRowId(nextRows[nextRows.length - 1]?.id ?? '');
     setRowErrors({});
+    setEnteringRowId(null);
     setPlanIsDirty(false);
     showNotice(items.length > 0 ? '计划已保存' : '计划已清空');
   }
@@ -432,9 +424,28 @@ export default function PlanPage() {
             const isActive = activeRow?.id === row.id;
             return (
               <article
-                className={`plan-row card${isActive ? ' is-active' : ''}`}
+                className={`plan-row card${isActive ? ' is-active' : ''}${
+                  enteringRowId === row.id ? ' is-entering' : ''
+                }`}
                 key={row.id}
                 onFocus={() => setActiveRowId(row.id)}
+                onAnimationEnd={(event) => {
+                  if (
+                    event.target === event.currentTarget &&
+                    enteringRowId === row.id
+                  ) {
+                    const input = document.getElementById(
+                      `${row.id}-activity`,
+                    );
+                    if (input instanceof HTMLInputElement) {
+                      input
+                        .closest('.plan-row')
+                        ?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+                      input.focus({ preventScroll: true });
+                    }
+                    setEnteringRowId(null);
+                  }
+                }}
               >
                 <div className="plan-row__fields">
                   <label className="sr-only" htmlFor={`${row.id}-start`}>
@@ -487,6 +498,15 @@ export default function PlanPage() {
                   />
                 </div>
                 <div className="plan-row__detail-row">
+                  <button
+                    className="button button--secondary button--small plan-row__add"
+                    type="button"
+                    aria-label={`在第 ${index + 1} 行后添加计划`}
+                    title="在下方添加计划"
+                    onClick={() => addRowAfter(row.id)}
+                  >
+                    <span aria-hidden="true">＋</span>
+                  </button>
                   <label className="sr-only" htmlFor={`${row.id}-detail`}>
                     第 {index + 1} 行具体怎么做
                   </label>
