@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Button } from '../components/Button';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -71,6 +72,7 @@ export default function PlanPage() {
   const [pendingDate, setPendingDate] = useState<string | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
   const [entering, setEntering] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<{ id: string; height: number } | null>(null);
   const [notice, setNotice] = useState('');
   const noticeTimer = useRef<number | null>(null);
   const clearRef = useRef<HTMLButtonElement>(null);
@@ -100,12 +102,27 @@ export default function PlanPage() {
     const next = fromPlan(plans.find((plan) => plan.date === date));
     reset(next);
   }, [date, discardPlanRequest, plans]);
+  useEffect(() => {
+    if (!isPlan || !entering) return;
+    const frame = window.requestAnimationFrame(() => {
+      const group = document.getElementById(`plan-row-group-${entering}`);
+      const add = group?.querySelector<HTMLElement>('.plan-row__add');
+      add?.scrollIntoView({
+        block: 'nearest',
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          ? 'auto'
+          : 'smooth',
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [entering, isPlan]);
 
   function reset(next: Row[]) {
     setRows(next);
     setActiveId(next[next.length - 1]?.id ?? '');
     setErrors({});
     setEntering(null);
+    setRemoving(null);
   }
 
   function toast(message: string) {
@@ -151,6 +168,14 @@ export default function PlanPage() {
   }
 
   function remove(id: string) {
+    if (removing) return;
+    const group = document.getElementById(`plan-row-group-${id}`);
+    setRemoving({ id, height: group?.getBoundingClientRect().height ?? 0 });
+    if (entering === id) setEntering(null);
+  }
+
+  function finishRemove(id: string) {
+    if (removing?.id !== id) return;
     const index = rows.findIndex((row) => row.id === id);
     const remaining = rows.filter((row) => row.id !== id);
     const next = inherits(remaining.length ? remaining : [blank()]);
@@ -161,7 +186,7 @@ export default function PlanPage() {
       delete copy[id];
       return copy;
     });
-    if (entering === id) setEntering(null);
+    setRemoving(null);
   }
 
   function addAfter(id: string) {
@@ -256,14 +281,27 @@ export default function PlanPage() {
         />
       </div>
       <div className="scroll-box plan-editor-scroll">
-        <div className="plan-rows">
+        <div className={`plan-rows${removing ? ' is-removing' : ''}`}>
           {rows.map((row, index) => {
             const error = errors[row.id];
             return (
               <div
-                className="plan-row-group"
+                id={`plan-row-group-${row.id}`}
+                className={`plan-row-group${
+                  removing?.id === row.id ? ' is-removing' : ''
+                }`}
                 key={row.id}
+                style={removing?.id === row.id
+                  ? ({
+                      '--plan-row-height': `${removing.height}px`,
+                    } as CSSProperties)
+                  : undefined}
                 onFocus={() => setActiveId(row.id)}
+                onAnimationEnd={(event) => {
+                  if (event.target === event.currentTarget && removing?.id === row.id) {
+                    finishRemove(row.id);
+                  }
+                }}
               >
                 <article
                   className={`plan-row card${active?.id === row.id ? ' is-active' : ''}${
@@ -273,7 +311,6 @@ export default function PlanPage() {
                     if (event.target !== event.currentTarget || entering !== row.id) return;
                     const input = document.getElementById(`${row.id}-activity`);
                     if (input instanceof HTMLInputElement) {
-                      input.closest('.plan-row')?.scrollIntoView({ block: 'nearest' });
                       input.focus({ preventScroll: true });
                     }
                     setEntering(null);

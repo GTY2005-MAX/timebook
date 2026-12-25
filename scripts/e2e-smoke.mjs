@@ -2743,7 +2743,23 @@ async function run() {
     await evaluate(
       "document.querySelectorAll('.plan-row')[1].querySelector('.plan-row__delete').click()",
     );
-    await delay(50);
+    await delay(30);
+    const deletingPlanRow = await evaluate(`(() => {
+      const group = document.querySelectorAll('.plan-row-group')[1];
+      const style = getComputedStyle(group);
+      return {
+        visible: Boolean(group),
+        removing: group?.classList.contains('is-removing') === true,
+        animationName: style.animationName,
+        animationDuration: style.animationDuration,
+        contentBlocked:
+          getComputedStyle(group.closest('.plan-rows')).pointerEvents === 'none',
+      };
+    })()`);
+    await waitFor(
+      "document.querySelectorAll('.plan-row').length === 2",
+      '删除计划行缩小后未移除',
+    );
     const afterPlanDelete = await evaluate(`({
       count: document.querySelectorAll('.plan-row').length,
       firstActivity: document.querySelectorAll('.plan-row')[0]?.querySelector('input[type="text"]')?.value,
@@ -2753,11 +2769,16 @@ async function run() {
     })`);
     check(
       afterPlanDelete.count === 2 &&
+        deletingPlanRow.visible &&
+        deletingPlanRow.removing &&
+        deletingPlanRow.animationName === 'plan-row-collapse' &&
+        deletingPlanRow.animationDuration === '0.15s' &&
+        deletingPlanRow.contentBlocked &&
         afterPlanDelete.firstActivity === '写方案' &&
         afterPlanDelete.lastEmpty &&
         afterPlanDelete.lastStart === '11:00' &&
         afterPlanDelete.lastEnd === '11:00',
-      '删除计划行后保留内容，新末行重新继承上一项结束时间',
+      '删除计划行先快速缩小再移除，并让新末行重新继承上一项结束时间',
     );
 
     await setPlanRow(1, { start: '11:10', end: '11:40' });
@@ -2803,12 +2824,51 @@ async function run() {
       '保存计划时只写入已填写的计划行，保存后不自动补空行',
     );
 
-    await evaluate(
-      "document.querySelectorAll('.plan-row-group')[2].querySelector('.plan-row__add').click()",
-    );
+    await evaluate(`(() => {
+      const scroller = document.querySelector('.plan-editor-scroll');
+      scroller.scrollTop = 0;
+      document.querySelectorAll('.plan-row-group')[2].querySelector('.plan-row__add').click();
+    })()`);
     await waitFor(
       "document.querySelectorAll('.plan-row').length === 4",
       '保存后点击添加未出现新的继承行',
+    );
+    await delay(60);
+    const scrollingPlanAdd = await evaluate(`(() => {
+      const scroller = document.querySelector('.plan-editor-scroll');
+      const add = document.querySelectorAll('.plan-row-group')[3]?.querySelector('.plan-row__add');
+      const addBox = add?.getBoundingClientRect();
+      const scrollBox = scroller.getBoundingClientRect();
+      return {
+        scrollTop: scroller.scrollTop,
+        entering: document.querySelectorAll('.plan-row')[3]
+          ?.classList.contains('is-entering') === true,
+        addVisible:
+          Boolean(addBox) &&
+          addBox.top >= scrollBox.top - 1 &&
+          addBox.bottom <= scrollBox.bottom + 1,
+      };
+    })()`);
+    await waitFor(`(() => {
+      const scroller = document.querySelector('.plan-editor-scroll');
+      const add = document.querySelectorAll('.plan-row-group')[3]?.querySelector('.plan-row__add');
+      const addBox = add?.getBoundingClientRect();
+      const scrollBox = scroller.getBoundingClientRect();
+      return scroller.scrollTop > 0 && Boolean(addBox) &&
+        addBox.top >= scrollBox.top - 1 && addBox.bottom <= scrollBox.bottom + 1;
+    })()`, '新增计划后未向下滚动显示唯一加号');
+    check(
+      scrollingPlanAdd.scrollTop > 0 &&
+        scrollingPlanAdd.entering &&
+        (await evaluate(`(() => {
+          const scroller = document.querySelector('.plan-editor-scroll');
+          const add = document.querySelectorAll('.plan-row-group')[3]?.querySelector('.plan-row__add');
+          const addBox = add?.getBoundingClientRect();
+          const scrollBox = scroller.getBoundingClientRect();
+          return Boolean(addBox) && addBox.top >= scrollBox.top - 1 &&
+            addBox.bottom <= scrollBox.bottom + 1;
+        })()`)),
+      '新计划展开时立即向下滚动，动画尚未结束就把唯一加号显示出来',
     );
     await setPlanRow(0, { activity: '写方案（修订）' });
     await evaluate("document.querySelector('.plan-save-button').click()");
