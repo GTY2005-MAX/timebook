@@ -2760,7 +2760,7 @@ async function run() {
               duration: row.querySelector('.daily-table__duration')?.textContent?.trim(),
             })),
         })),
-        unmatchedLabel: unmatched?.querySelector('.daily-table__group-label')?.textContent?.trim(),
+        unmatchedLabelCount: document.querySelectorAll('.daily-table__group-label').length,
         unmatchedRecords: [...(unmatched?.querySelectorAll('.daily-table__record-row') ?? [])]
           .map((row) => row.querySelector('.daily-table__activity')?.textContent?.trim()),
         unmatchedDurations: [...(unmatched?.querySelectorAll('.daily-table__record-row') ?? [])]
@@ -2844,7 +2844,7 @@ async function run() {
         mergedSummary.groups[2].plan === '无记录计划' &&
         mergedSummary.groups[2].planDuration === '30分钟' &&
         mergedSummary.groups[2].records.length === 0 &&
-        mergedSummary.unmatchedLabel === '未匹配记录' &&
+        mergedSummary.unmatchedLabelCount === 0 &&
         JSON.stringify(mergedSummary.unmatchedRecords) ===
           JSON.stringify(['早于计划的记录']) &&
         JSON.stringify(mergedSummary.unmatchedDurations) ===
@@ -3030,8 +3030,7 @@ async function run() {
         firstExpanded: document.querySelector('.daily-toggle')?.getAttribute('aria-expanded'),
         panelHeading: document.querySelector('.daily-panel__date')?.textContent?.trim(),
         headerCount: document.querySelectorAll('.daily-table th, .daily-table thead').length,
-        groupLabels: [...document.querySelectorAll('.daily-table__group-label')]
-          .map((node) => node.textContent?.trim()),
+        groupLabelCount: document.querySelectorAll('.daily-table__group-label').length,
         times: rows.map((row) => row.querySelector('.daily-table__time-range')?.textContent?.trim()),
         activities: rows.map((row) => row.querySelector('.daily-table__activity')?.textContent?.trim()),
         details: rows.map((row) => row.querySelector('.daily-table__detail')?.textContent),
@@ -3050,8 +3049,7 @@ async function run() {
         summaryExpanded.firstExpanded === 'true' &&
         summaryExpanded.panelHeading === '2026年12月24日' &&
         summaryExpanded.headerCount === 0 &&
-        JSON.stringify(summaryExpanded.groupLabels) ===
-          JSON.stringify(['未匹配记录']) &&
+        summaryExpanded.groupLabelCount === 0 &&
         summaryExpanded.semanticTable &&
         summaryExpanded.cellsPerRow.every((count) => count === 2) &&
         JSON.stringify(summaryExpanded.times) ===

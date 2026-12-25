@@ -263,9 +263,6 @@ export default function DailySummaryPage() {
                           ))}
                           {group.unmatchedRecords.length > 0 && (
                             <tbody className="daily-table__unmatched-group">
-                              <tr className="daily-table__group-label">
-                                <td colSpan={2}>未匹配记录</td>
-                              </tr>
                               {group.unmatchedRecords.map((record) => (
                                 <tr
                                   className="daily-table__record-row"
