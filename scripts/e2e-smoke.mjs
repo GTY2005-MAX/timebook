@@ -2400,6 +2400,7 @@ async function run() {
       const activity = fields.querySelector('input[type="text"]');
       const detail = row.querySelector('.plan-row__detail');
       const remove = row.querySelector('.plan-row__delete');
+      const detailRow = row.querySelector('.plan-row__detail-row');
       const timerTime = document.querySelector('.timer-page #start-time');
       const typography = (element) => {
         const style = getComputedStyle(element);
@@ -2419,8 +2420,10 @@ async function run() {
       };
       const box = (element) => element.getBoundingClientRect();
       const fieldsBox = box(fields);
+      const rowBox = box(row);
       const detailBox = box(detail);
       const removeBox = box(remove);
+      const detailRowBox = box(detailRow);
       const columns = getComputedStyle(fields)
         .gridTemplateColumns.split(' ')
         .map((value) => Number.parseFloat(value));
@@ -2439,10 +2442,19 @@ async function run() {
         activityWidth: activityBox.width,
         detailHeight: detailBox.height,
         detailBelowFields: detailBox.top >= fieldsBox.bottom,
-        removeBelowDetail: removeBox.top >= detailBox.bottom,
+        deleteSharesDetailRow:
+          Math.abs(detailBox.top - removeBox.top) <= 1 &&
+          Math.abs(detailBox.bottom - removeBox.bottom) <= 1 &&
+          Math.abs(detailRowBox.top - detailBox.top) <= 1,
+        detailBeforeDelete: detailBox.right < removeBox.left,
+        deleteUsesReservedSpace:
+          Math.abs(removeBox.width - 56) <= 1 &&
+          detailBox.width >= removeBox.width * 3,
         noHorizontalOverflow:
           row.scrollWidth <= row.clientWidth &&
           fields.scrollWidth <= fields.clientWidth &&
+          detailRowBox.left >= rowBox.left &&
+          detailRowBox.right <= rowBox.right &&
           startBox.left >= fieldsBox.left &&
           startBox.right <= fieldsBox.right &&
           endBox.left >= fieldsBox.left &&
@@ -2494,7 +2506,9 @@ async function run() {
         activityUsesHalfRow &&
         compactPlanLayout.detailHeight <= 42 &&
         compactPlanLayout.detailBelowFields &&
-        compactPlanLayout.removeBelowDetail &&
+        compactPlanLayout.deleteSharesDetailRow &&
+        compactPlanLayout.detailBeforeDelete &&
+        compactPlanLayout.deleteUsesReservedSpace &&
         compactPlanLayout.noHorizontalOverflow &&
         planTimeSize === 17 &&
         planTimeSize <= timerTimeSize &&
@@ -2508,7 +2522,7 @@ async function run() {
           JSON.stringify(
             sharedTimeStyle(compactPlanLayout.timerTimeTypography),
           ),
-      '320px 下计划行按 1:1:2 排列，具体做法收短且时间字号更小、样式延续并居中',
+      '320px 下计划行按 1:1:2 排列，具体做法与预留删除位同排且时间小字居中',
     );
 
     await evaluate(

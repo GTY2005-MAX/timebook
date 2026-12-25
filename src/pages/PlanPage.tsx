@@ -418,29 +418,31 @@ export default function PlanPage() {
                     }
                   />
                 </div>
-                <label className="sr-only" htmlFor={`${row.id}-detail`}>
-                  第 {index + 1} 行具体怎么做
-                </label>
-                <textarea
-                  id={`${row.id}-detail`}
-                  className="plan-row__detail"
-                  value={row.detail}
-                  rows={1}
-                  placeholder="具体怎么做"
-                  onChange={(event) =>
-                    updateRow(row.id, {
-                      detail: event.target.value,
-                    })
-                  }
-                />
-                <button
-                  className="button button--danger button--small plan-row__delete"
-                  type="button"
-                  aria-label={`删除第 ${index + 1} 行计划`}
-                  onClick={() => removeRow(row.id)}
-                >
-                  删除
-                </button>
+                <div className="plan-row__detail-row">
+                  <label className="sr-only" htmlFor={`${row.id}-detail`}>
+                    第 {index + 1} 行具体怎么做
+                  </label>
+                  <textarea
+                    id={`${row.id}-detail`}
+                    className="plan-row__detail"
+                    value={row.detail}
+                    rows={1}
+                    placeholder="具体怎么做"
+                    onChange={(event) =>
+                      updateRow(row.id, {
+                        detail: event.target.value,
+                      })
+                    }
+                  />
+                  <button
+                    className="button button--danger button--small plan-row__delete"
+                    type="button"
+                    aria-label={`删除第 ${index + 1} 行计划`}
+                    onClick={() => removeRow(row.id)}
+                  >
+                    删除
+                  </button>
+                </div>
                 {error && (
                   <p className="form-error plan-row__error" role="alert">
                     {error}

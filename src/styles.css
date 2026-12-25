@@ -1078,6 +1078,14 @@ select:disabled {
   grid-column: span 2;
 }
 
+.plan-row__detail-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
 .plan-row__detail {
   min-height: 42px;
   max-height: 82px;
@@ -1087,8 +1095,8 @@ select:disabled {
 }
 
 .plan-row__delete {
-  justify-self: end;
-  padding-inline: 9px;
+  width: 100%;
+  padding-inline: 0;
 }
 
 .plan-row__error {
