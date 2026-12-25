@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
+import RecordTransferControl from './components/RecordTransferControl';
 import { TimebookProvider } from './context';
 import { useSwipePages } from './hooks/useSwipePages';
 import DailySummaryPage from './pages/DailySummaryPage';
@@ -62,6 +63,7 @@ export default function App() {
             <NavLink className="brand" to="/" aria-label="计时本首页">
               计时本
             </NavLink>
+            <RecordTransferControl />
           </div>
         </header>
 

@@ -21,6 +21,7 @@
 - 支持横向跟手滑动切换页面，并保护输入区点击和纵向滚动
 - 导出全部记录为 Markdown、Text、独立 HTML 或可再次导入的 JSON 备份
 - 导入 JSON 备份及旧版 Markdown、Text、HTML 文件，自动合并去重并同步到每日总结
+- 页面右上角提供统一的“导入与导出”入口，通过居中弹窗选择四种导出格式或导入记录
 - 移动端优先的响应式界面，桌面端内容居中，最大阅读宽度约 760px
 - 自定义暖色“记事本＋时钟”书签图标与 Web App Manifest
 - 使用 `HashRouter`，静态托管刷新页面不会出现 404
@@ -138,6 +139,8 @@ timebook-backup-2026-03-14.json
 
 ```text
 src/
+  components/
+    RecordTransferControl.tsx  # 全局导入与导出入口及居中弹窗
   context.tsx        # 全局记录与事项状态
   lib/
     export.ts        # Markdown、Text、HTML、JSON 备份生成与下载

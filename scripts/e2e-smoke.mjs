@@ -318,6 +318,8 @@ async function run() {
       const brand = document.querySelector('.brand');
       const navBounds = nav?.getBoundingClientRect();
       const brandBounds = brand?.getBoundingClientRect();
+      const transferTrigger = document.querySelector('.record-transfer-trigger');
+      const transferBounds = transferTrigger?.getBoundingClientRect();
       const activeHeading = document.querySelector('.page-panel[data-active="true"] h1');
       const addHabitButton = document.querySelector('.habit-add');
       const addHabitPlus = addHabitButton?.querySelector('span');
@@ -387,6 +389,15 @@ async function run() {
         footerRemoved: !document.querySelector('.site-footer'),
         brandCentered: Boolean(brandBounds) &&
           Math.abs((brandBounds.left + brandBounds.right) / 2 - window.innerWidth / 2) <= 1,
+        transferTrigger: {
+          text: transferTrigger?.textContent?.trim(),
+          ariaHaspopup: transferTrigger?.getAttribute('aria-haspopup'),
+          visible: Boolean(transferTrigger?.offsetWidth && transferTrigger?.offsetHeight),
+          atTopRight: Boolean(transferBounds) &&
+            Math.abs(window.innerWidth - transferBounds.right - 16) <= 1,
+          separatedFromBrand: Boolean(brandBounds && transferBounds) &&
+            brandBounds.right + 4 <= transferBounds.left,
+        },
         palette: {
           bg: readColor('--color-bg'),
           surface: readColor('--color-surface'),
@@ -403,6 +414,14 @@ async function run() {
     check(
       initial.heading === '时间记录' && initial.headingHidden,
       '计时页删除可见标题并直接显示表单',
+    );
+    check(
+      initial.transferTrigger.text === '导入与导出' &&
+        initial.transferTrigger.ariaHaspopup === 'dialog' &&
+        initial.transferTrigger.visible &&
+        initial.transferTrigger.atTopRight &&
+        initial.transferTrigger.separatedFromBrand,
+      '顶部栏右上角显示导入与导出入口且与居中品牌不重叠',
     );
     check(
       JSON.stringify(initial.palette) ===
@@ -1123,33 +1142,170 @@ async function run() {
       "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '全部记录'",
       '未进入记录页',
     );
+
+    async function openRecordTransfer() {
+      await evaluate(
+        "document.querySelector('.record-transfer-dialog__close')?.click()",
+      );
+      await delay(30);
+      await evaluate(
+        "document.querySelector('.record-transfer-trigger').click()",
+      );
+      await waitFor(
+        "Boolean(document.querySelector('.record-transfer-dialog'))",
+        '导入与导出弹窗未打开',
+      );
+      await delay(30);
+    }
+
     const recordsShell = await evaluate(`({
       headingHidden: document.querySelector('.page-panel[data-active="true"] h1')?.classList.contains('sr-only'),
       pageHeadingRemoved: !document.querySelector('.page-heading'),
-      exportVisible: Boolean(document.querySelector('.export-bar')),
-      exportDescriptionRemoved: !document.querySelector('.export-bar p'),
-      actionLabels: [...document.querySelectorAll('.export-actions button')]
-        .map((button) => button.textContent?.trim()),
-      importAccept: document.querySelector('.record-import-input')?.getAttribute('accept'),
+      oldTransferBarRemoved: !document.querySelector('.export-bar') &&
+        !document.querySelector('.export-actions'),
+      triggerText: document.querySelector('.record-transfer-trigger')?.textContent?.trim(),
     })`);
     check(
       recordsShell.headingHidden &&
         recordsShell.pageHeadingRemoved &&
-        recordsShell.exportVisible &&
-        recordsShell.exportDescriptionRemoved &&
-        JSON.stringify(recordsShell.actionLabels) ===
-          JSON.stringify([
-            'Markdown',
-            'Text',
-            'HTML',
-            'JSON',
-            '导入记录',
-          ]) &&
-        ['.json', '.md', '.markdown', '.txt', '.html', '.htm'].every(
-          (extension) => recordsShell.importAccept?.includes(extension),
-        ),
-      '记录页提供 Markdown、Text、HTML、JSON 和导入入口',
+        recordsShell.oldTransferBarRemoved &&
+        recordsShell.triggerText === '导入与导出',
+      '记录页移除旧操作卡片并保留右上角统一入口',
     );
+
+    await openRecordTransfer();
+    const transferDialogLayout = await evaluate(`(() => {
+      const dialog = document.querySelector('.record-transfer-dialog');
+      const bounds = dialog?.getBoundingClientRect();
+      const sections = [...document.querySelectorAll('.record-transfer-section')];
+      const formatButtons = [...document.querySelectorAll('.record-transfer-format')];
+      const formatBounds = formatButtons.map((button) => button.getBoundingClientRect());
+      const importButton = document.querySelector('.record-import-button');
+      const importInput = document.querySelector('.record-import-input');
+      return {
+        role: dialog?.getAttribute('role'),
+        modal: dialog?.getAttribute('aria-modal'),
+        title: dialog?.querySelector('h2')?.textContent?.trim(),
+        sectionTitles: sections.map((section) => section.querySelector('h3')?.textContent?.trim()),
+        formatLabels: formatButtons.map((button) => button.textContent?.trim()),
+        importLabel: importButton?.textContent?.trim(),
+        importPrimary: importButton?.classList.contains('button--primary'),
+        importAccept: importInput?.getAttribute('accept'),
+        centered: Boolean(bounds) &&
+          Math.abs((bounds.left + bounds.right) / 2 - window.innerWidth / 2) <= 1 &&
+          Math.abs((bounds.top + bounds.bottom) / 2 - window.innerHeight / 2) <= 1,
+        contained: Boolean(bounds) &&
+          bounds.left >= 0 &&
+          bounds.right <= window.innerWidth &&
+          bounds.top >= 0 &&
+          bounds.bottom <= window.innerHeight,
+        formatsGrid: formatBounds.length === 4 &&
+          Math.abs(formatBounds[0].top - formatBounds[1].top) <= 1 &&
+          Math.abs(formatBounds[2].top - formatBounds[3].top) <= 1 &&
+          formatBounds[2].top > formatBounds[0].top,
+        importBelowFormats: Boolean(bounds && importButton) &&
+          Math.max(...formatBounds.map((box) => box.bottom)) <
+            sections[1]?.getBoundingClientRect().top,
+        rootInert: document.getElementById('root')?.inert === true,
+        firstFocus: document.activeElement?.textContent?.trim(),
+      };
+    })()`);
+    check(
+      transferDialogLayout.role === 'dialog' &&
+        transferDialogLayout.modal === 'true' &&
+        transferDialogLayout.title === '导入与导出' &&
+        JSON.stringify(transferDialogLayout.sectionTitles) ===
+          JSON.stringify(['选择输出格式', '导入']) &&
+        JSON.stringify(transferDialogLayout.formatLabels) ===
+          JSON.stringify(['Markdown', 'Text', 'HTML', 'JSON']) &&
+        transferDialogLayout.importLabel === '导入记录' &&
+        transferDialogLayout.importPrimary &&
+        ['.json', '.md', '.markdown', '.txt', '.html', '.htm'].every(
+          (extension) =>
+            transferDialogLayout.importAccept?.includes(extension),
+        ) &&
+        transferDialogLayout.centered &&
+        transferDialogLayout.contained &&
+        transferDialogLayout.formatsGrid &&
+        transferDialogLayout.importBelowFormats &&
+        transferDialogLayout.rootInert &&
+        transferDialogLayout.firstFocus === 'Markdown',
+      '居中弹窗上部分为四种输出格式、下部分为导入按钮并锁定背景',
+    );
+
+    const focusTrap = await evaluate(`(() => {
+      const dialog = document.querySelector('.record-transfer-dialog');
+      const buttons = [...dialog.querySelectorAll('button:not(:disabled)')];
+      const first = buttons[0];
+      const last = buttons.at(-1);
+      last.focus();
+      last.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Tab',
+        bubbles: true,
+        cancelable: true,
+      }));
+      const forward = document.activeElement === first;
+      first.focus();
+      first.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Tab',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }));
+      return {
+        forward,
+        backward: document.activeElement === last,
+        firstText: first.textContent?.trim(),
+        lastText: last.textContent?.trim(),
+      };
+    })()`);
+    check(
+      focusTrap.forward &&
+        focusTrap.backward &&
+        focusTrap.firstText === '×' &&
+        focusTrap.lastText === '导入记录',
+      '弹窗焦点在关闭、格式和导入按钮之间循环',
+    );
+
+    const escClose = await evaluate(`(() => new Promise((resolve) => {
+      document.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      }));
+      setTimeout(() => resolve({
+        closed: !document.querySelector('.record-transfer-dialog'),
+        focused: document.activeElement?.classList.contains('record-transfer-trigger'),
+        rootActive: document.getElementById('root')?.inert === false,
+      }), 30);
+    }))()`);
+    await openRecordTransfer();
+    const buttonClose = await evaluate(`(() => new Promise((resolve) => {
+      document.querySelector('.record-transfer-dialog__close').click();
+      setTimeout(() => resolve({
+        closed: !document.querySelector('.record-transfer-dialog'),
+        focused: document.activeElement?.classList.contains('record-transfer-trigger'),
+      }), 30);
+    }))()`);
+    await openRecordTransfer();
+    const backdropClose = await evaluate(`(() => new Promise((resolve) => {
+      document.querySelector('.record-transfer-backdrop').click();
+      setTimeout(() => resolve({
+        closed: !document.querySelector('.record-transfer-dialog'),
+        focused: document.activeElement?.classList.contains('record-transfer-trigger'),
+      }), 30);
+    }))()`);
+    check(
+      escClose.closed &&
+        escClose.focused &&
+        escClose.rootActive &&
+        buttonClose.closed &&
+        buttonClose.focused &&
+        backdropClose.closed &&
+        backdropClose.focused,
+      'Esc、关闭按钮和遮罩均可关闭弹窗并将焦点还给入口按钮',
+    );
+
     const recordView = await evaluate(`({
       date: document.querySelector('.record-card__date')?.textContent?.trim(),
       time: document.querySelector('.record-card__time')?.textContent?.trim(),
@@ -1171,7 +1327,7 @@ async function run() {
       '记录页正确显示事项、时长与多行具体做法',
     );
 
-    const exports = await evaluate(`(async () => {
+    const exportRun = await evaluate(`(async () => {
       const originalCreate = URL.createObjectURL;
       const originalRevoke = URL.revokeObjectURL;
       const originalClick = HTMLAnchorElement.prototype.click;
@@ -1186,23 +1342,43 @@ async function run() {
         lastDownload = { download: this.download, href: this.href };
       };
       const output = {};
-      const buttons = [
-        ...document.querySelectorAll('.export-actions button[data-export-format]'),
+      const trigger = document.querySelector('.record-transfer-trigger');
+      const formats = [
+        { format: 'md', label: 'Markdown' },
+        { format: 'txt', label: 'Text' },
+        { format: 'html', label: 'HTML' },
+        { format: 'json', label: 'JSON' },
       ];
-      for (const button of buttons) {
+      const closedAfterEach = [];
+      const focusReturned = [];
+      for (const item of formats) {
+        trigger.click();
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        const button = document.querySelector(
+          \`.record-transfer-format[data-export-format="\${item.format}"]\`,
+        );
         lastBlob = undefined;
         lastDownload = undefined;
         button.click();
-        output[button.textContent.trim()] = {
+        output[item.label] = {
           filename: lastDownload?.download,
           content: await lastBlob.text(),
         };
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        closedAfterEach.push(!document.querySelector('.record-transfer-dialog'));
+        focusReturned.push(document.activeElement === trigger);
       }
       URL.createObjectURL = originalCreate;
       URL.revokeObjectURL = originalRevoke;
       HTMLAnchorElement.prototype.click = originalClick;
-      return output;
+      return { output, closedAfterEach, focusReturned };
     })()`);
+    const exports = exportRun.output;
+    check(
+      exportRun.closedAfterEach.every(Boolean) &&
+        exportRun.focusReturned.every(Boolean),
+      '每次导出成功后弹窗自动关闭并把焦点还给入口按钮',
+    );
     check(
       /^timebook-records-\d{4}-\d{2}-\d{2}\.md$/.test(
         exports.Markdown.filename,
@@ -1292,6 +1468,7 @@ async function run() {
         '上一条操作提示尚未消失',
         60,
       );
+      await openRecordTransfer();
       await evaluate(`(() => {
         const transfer = new DataTransfer();
         transfer.items.add(
@@ -1355,10 +1532,12 @@ async function run() {
         cards: document.querySelectorAll('.record-card').length,
         activity: document.querySelector('.record-card__activity')?.textContent?.trim(),
         detail: document.querySelector('.record-card__detail p')?.textContent,
+        dialogClosed: !document.querySelector('.record-transfer-dialog'),
       })`);
       const importedRecord = importedState.stored[0];
       check(
         importMessage === '已导入 1 条记录' &&
+          importedState.dialogClosed &&
           importedState.cards === 1 &&
           importedState.activity === '写周报（临时补充）' &&
           importedState.detail ===
@@ -1418,12 +1597,14 @@ async function run() {
         importCase.content,
         importCase.mimeType,
       );
-      const duplicateCount = await evaluate(
-        "JSON.parse(localStorage.getItem('timebook.records.v1') || '[]').length",
-      );
+      const duplicateState = await evaluate(`({
+        count: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]').length,
+        dialogClosed: !document.querySelector('.record-transfer-dialog'),
+      })`);
       check(
         duplicateMessage === '未导入新记录，跳过 1 条重复记录' &&
-          duplicateCount === 1,
+          duplicateState.count === 1 &&
+          duplicateState.dialogClosed,
         `${importCase.key} 文件重复导入时自动去重`,
       );
     }
@@ -1456,9 +1637,11 @@ async function run() {
     const mergedState = await evaluate(`({
       stored: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]'),
       cards: document.querySelectorAll('.record-card').length,
+      dialogClosed: !document.querySelector('.record-transfer-dialog'),
     })`);
     check(
       mergeMessage === '已导入 1 条记录，跳过 1 条重复记录' &&
+        mergedState.dialogClosed &&
         mergedState.cards === 2 &&
         mergedState.stored.length === 2 &&
         mergedState.stored[0]?.id === baselineStoredRecords[0]?.id &&
@@ -1487,11 +1670,13 @@ async function run() {
     const partialState = await evaluate(`({
       count: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]').length,
       activity: document.querySelector('.record-card__activity')?.textContent?.trim(),
+      dialogClosed: !document.querySelector('.record-transfer-dialog'),
     })`);
     check(
       partialMessage === '已导入 1 条记录，跳过 1 条无效记录' &&
         partialState.count === 1 &&
-        partialState.activity === '写周报（临时补充）',
+        partialState.activity === '写周报（临时补充）' &&
+        partialState.dialogClosed,
       '旧文字文件中的有效记录可导入，无效记录单独计数',
     );
 
@@ -1501,12 +1686,14 @@ async function run() {
       '{"schema":',
       'application/json',
     );
-    const invalidJsonState = await evaluate(
-      "JSON.parse(localStorage.getItem('timebook.records.v1') || '[]').length",
-    );
+    const invalidJsonState = await evaluate(`({
+      count: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]').length,
+      dialogOpen: Boolean(document.querySelector('.record-transfer-dialog')),
+    })`);
     check(
       invalidJsonMessage === 'JSON 备份文件格式无效' &&
-        invalidJsonState === 1,
+        invalidJsonState.count === 1 &&
+        invalidJsonState.dialogOpen,
       '损坏的 JSON 备份不会修改现有记录',
     );
 
@@ -1515,12 +1702,14 @@ async function run() {
       '这不是计时本文件',
       'text/plain',
     );
-    const unsupportedState = await evaluate(
-      "JSON.parse(localStorage.getItem('timebook.records.v1') || '[]').length",
-    );
+    const unsupportedState = await evaluate(`({
+      count: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]').length,
+      dialogOpen: Boolean(document.querySelector('.record-transfer-dialog')),
+    })`);
     check(
       unsupportedMessage === '不支持此文件格式' &&
-        unsupportedState === 1,
+        unsupportedState.count === 1 &&
+        unsupportedState.dialogOpen,
       '未知文件格式会被拒绝且不修改现有记录',
     );
 
@@ -1555,6 +1744,7 @@ async function run() {
       const state = {
         stored: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]').length,
         cards: document.querySelectorAll('.record-card').length,
+        dialogOpen: Boolean(document.querySelector('.record-transfer-dialog')),
       };
       Storage.prototype.setItem = window.__timebookOriginalSetItem;
       delete window.__timebookOriginalSetItem;
@@ -1564,7 +1754,8 @@ async function run() {
       storageFailureMessage ===
         '导入失败，浏览器存储空间不可用或已满' &&
         storageFailureState.stored === 1 &&
-        storageFailureState.cards === 1,
+        storageFailureState.cards === 1 &&
+        storageFailureState.dialogOpen,
       '浏览器存储失败时不会声称导入成功或修改当前列表',
     );
 
@@ -1626,8 +1817,10 @@ async function run() {
         const dateInputs = [...document.querySelectorAll('input[type="time"]')];
         const nav = document.querySelector('.site-nav');
         const brand = document.querySelector('.brand');
+        const transferTrigger = document.querySelector('.record-transfer-trigger');
         const navBounds = nav?.getBoundingClientRect();
         const brandBounds = brand?.getBoundingClientRect();
+        const transferBounds = transferTrigger?.getBoundingClientRect();
         const page = document.querySelector('.page');
         const activePanel = document.querySelector('.page-panel[data-active="true"]');
         const pageBounds = page?.getBoundingClientRect();
@@ -1640,6 +1833,11 @@ async function run() {
           navAtViewportBottom: Boolean(navBounds) && Math.abs(window.innerHeight - navBounds.bottom) <= 1,
           brandCentered: Boolean(brandBounds) &&
             Math.abs((brandBounds.left + brandBounds.right) / 2 - window.innerWidth / 2) <= 1,
+          transferVisible: Boolean(transferTrigger?.offsetWidth && transferTrigger?.offsetHeight),
+          transferAtRight: Boolean(transferBounds) &&
+            Math.abs(window.innerWidth - transferBounds.right - 12) <= 1,
+          transferSeparated: Boolean(brandBounds && transferBounds) &&
+            brandBounds.right + 4 <= transferBounds.left,
           activePanelAligned: Boolean(pageBounds && activePanelBounds) &&
             Math.abs(activePanelBounds.left - pageBounds.left) <= 1 &&
             Math.abs(activePanelBounds.width - pageBounds.width) <= 1,
@@ -1687,6 +1885,9 @@ async function run() {
           mobileLayout.navFixedAtBottom &&
           mobileLayout.navAtViewportBottom &&
           mobileLayout.brandCentered &&
+          mobileLayout.transferVisible &&
+          mobileLayout.transferAtRight &&
+          mobileLayout.transferSeparated &&
           mobileLayout.activePanelAligned &&
           mobileLayout.dateInputsContained &&
           mobileLayout.dateInputsShareRow &&
@@ -1905,8 +2106,12 @@ async function run() {
       const panel = document.querySelector('.page-panel[data-active="true"]');
       const timerPage = document.querySelector('.timer-page');
       const form = document.querySelector('.form-stack');
+      const brand = document.querySelector('.brand');
+      const transferTrigger = document.querySelector('.record-transfer-trigger');
       const panelBounds = panel?.getBoundingClientRect();
       const formBounds = form?.getBoundingClientRect();
+      const brandBounds = brand?.getBoundingClientRect();
+      const transferBounds = transferTrigger?.getBoundingClientRect();
       return {
         viewport: window.innerWidth,
         pageWidth: document.documentElement.scrollWidth,
@@ -1915,6 +2120,11 @@ async function run() {
         formFits: Boolean(panelBounds && formBounds) && formBounds.bottom <= panelBounds.bottom + 1,
         timerNeedsNoScroll: Boolean(timerPage) &&
           timerPage.scrollHeight <= timerPage.clientHeight + 1,
+        transferVisible: Boolean(transferTrigger?.offsetWidth && transferTrigger?.offsetHeight),
+        transferAtRight: Boolean(transferBounds) &&
+          Math.abs(window.innerWidth - transferBounds.right - 12) <= 1,
+        transferSeparated: Boolean(brandBounds && transferBounds) &&
+          brandBounds.right + 4 <= transferBounds.left,
         contained: dateInputs.every((input) => {
           const inputBounds = input.getBoundingClientRect();
           const fieldBounds = input.closest('.field').getBoundingClientRect();
@@ -1939,11 +2149,56 @@ async function run() {
         compactLayout.pageScrollLocked &&
         compactLayout.formFits &&
         compactLayout.timerNeedsNoScroll &&
+        compactLayout.transferVisible &&
+        compactLayout.transferAtRight &&
+        compactLayout.transferSeparated &&
         compactLayout.contained &&
         compactLayout.sameRow &&
         compactLayout.sizedAndCentered,
       '320×700 短屏下页面不滚动且完整显示计时表单',
     );
+
+    await openRecordTransfer();
+    const compactDialog = await evaluate(`(() => {
+      const dialog = document.querySelector('.record-transfer-dialog');
+      const bounds = dialog?.getBoundingClientRect();
+      const formats = [...document.querySelectorAll('.record-transfer-format')];
+      const importButton = document.querySelector('.record-import-button');
+      return {
+        role: dialog?.getAttribute('role'),
+        contained: Boolean(bounds) &&
+          bounds.left >= 0 &&
+          bounds.right <= window.innerWidth &&
+          bounds.top >= 0 &&
+          bounds.bottom <= window.innerHeight,
+        centered: Boolean(bounds) &&
+          Math.abs((bounds.left + bounds.right) / 2 - window.innerWidth / 2) <= 1 &&
+          Math.abs((bounds.top + bounds.bottom) / 2 - window.innerHeight / 2) <= 1,
+        formatsFit: formats.every((button) => {
+          const buttonBounds = button.getBoundingClientRect();
+          return buttonBounds.left >= bounds.left &&
+            buttonBounds.right <= bounds.right;
+        }),
+        importFits: Boolean(importButton) &&
+          importButton.getBoundingClientRect().left >= bounds.left &&
+          importButton.getBoundingClientRect().right <= bounds.right,
+        pageScrollLocked: document.documentElement.scrollHeight <= window.innerHeight &&
+          document.body.scrollHeight <= window.innerHeight,
+      };
+    })()`);
+    check(
+      compactDialog.role === 'dialog' &&
+        compactDialog.contained &&
+        compactDialog.centered &&
+        compactDialog.formatsFit &&
+        compactDialog.importFits &&
+        compactDialog.pageScrollLocked,
+      '320×700 下导入导出弹窗居中且所有按钮完整容纳',
+    );
+    await evaluate(
+      "document.querySelector('.record-transfer-dialog__close').click()",
+    );
+    await delay(30);
 
     await evaluate(`(() => {
       const dates = [
