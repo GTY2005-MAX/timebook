@@ -75,12 +75,12 @@ export default function PlanPage() {
   const [removing, setRemoving] = useState<{
     id: string;
     shift: number;
-    phase: 'exit' | 'merge';
   } | null>(null);
   const [notice, setNotice] = useState('');
   const noticeTimer = useRef<number | null>(null);
   const clearRef = useRef<HTMLButtonElement>(null);
   const lastDiscard = useRef(discardPlanRequest);
+  const removalRef = useRef<string | null>(null);
   const isPlan = location.pathname === '/plans';
   const saved = useMemo(() => plans.find((plan) => plan.date === date), [date, plans]);
   const dirty = useMemo(() => signature(rows), [rows]) !==
@@ -122,6 +122,11 @@ export default function PlanPage() {
   }, [entering, isPlan]);
 
   function reset(next: Row[]) {
+    removalRef.current = null;
+    document.querySelector('.plan-rows')?.classList.remove('is-removing');
+    document.querySelectorAll('.plan-row.is-removing').forEach((card) => {
+      card.classList.remove('is-removing');
+    });
     setRows(next);
     setActiveId(next[next.length - 1]?.id ?? '');
     setErrors({});
@@ -172,24 +177,42 @@ export default function PlanPage() {
   }
 
   function remove(id: string) {
-    if (removing) return;
+    if (removalRef.current) return;
     const group = document.getElementById(`plan-row-group-${id}`);
     const rowsElement = group?.closest('.plan-rows');
-    const gap = rowsElement
-      ? Number.parseFloat(getComputedStyle(rowsElement).rowGap) || 0
-      : 0;
-    const targetIndex = rows.findIndex((row) => row.id === id);
-    const hasFollowing = targetIndex >= 0 && targetIndex < rows.length - 1;
-    const measuredElement = hasFollowing
-      ? group
-      : group?.querySelector<HTMLElement>('.plan-row');
-    const height = measuredElement?.getBoundingClientRect().height ?? 0;
-    setRemoving({ id, shift: -(height + gap), phase: 'exit' });
+    const card = group?.querySelector<HTMLElement>('.plan-row');
+    if (!group || !rowsElement || !card) return;
+    const groupElement = group;
+    const rowsContainer = rowsElement;
+    const cardElement = card;
+    removalRef.current = id;
+    rowsContainer.classList.add('is-removing');
+    cardElement.classList.add('is-removing');
     if (entering === id) setEntering(null);
+
+    function exitDone(event: AnimationEvent) {
+      if (event.target !== cardElement || event.animationName !== 'plan-row-collapse') return;
+      cardElement.removeEventListener('animationend', exitDone);
+      if (removalRef.current !== id) return;
+      if (rows.length === 1) {
+        finishRemove(id);
+        return;
+      }
+      const targetIndex = rows.findIndex((row) => row.id === id);
+      const hasFollowing = targetIndex >= 0 && targetIndex < rows.length - 1;
+      const gap = Number.parseFloat(getComputedStyle(rowsContainer).rowGap) || 0;
+      const measuredElement = hasFollowing ? groupElement : cardElement;
+      const height = measuredElement.getBoundingClientRect().height;
+      setRemoving({ id, shift: -(height + gap) });
+    }
+
+    cardElement.addEventListener('animationend', exitDone);
   }
 
   function finishRemove(id: string) {
-    if (removing?.id !== id) return;
+    if (removalRef.current !== id) return;
+    removalRef.current = null;
+    document.querySelector('.plan-rows')?.classList.remove('is-removing');
     const index = rows.findIndex((row) => row.id === id);
     const remaining = rows.filter((row) => row.id !== id);
     const next = inherits(remaining.length ? remaining : [blank()]);
@@ -234,6 +257,7 @@ export default function PlanPage() {
   }
 
   function save() {
+    if (removalRef.current) return;
     const found: Record<string, string> = {};
     const items: PlanItem[] = [];
     rows.forEach((row) => {
@@ -304,7 +328,7 @@ export default function PlanPage() {
             const error = errors[row.id];
             const isRemoving = removing?.id === row.id;
             const shiftsUp =
-              removing?.phase === 'merge' &&
+              Boolean(removing) &&
               rows.length > 1 &&
               (index > removingIndex ||
                 (isRemoving && removingIndex === rows.length - 1));
@@ -327,7 +351,6 @@ export default function PlanPage() {
                   const finalFollower =
                     isRemoving && removingIndex === rows.length - 1;
                   if (
-                    removing.phase === 'merge' &&
                     shiftsUp &&
                     (immediateFollower || finalFollower)
                   ) finishRemove(removing.id);
@@ -347,13 +370,6 @@ export default function PlanPage() {
                         input.focus({ preventScroll: true });
                       }
                       setEntering(null);
-                    }
-                    if (isRemoving && removing?.phase === 'exit') {
-                      if (rows.length === 1) {
-                        finishRemove(row.id);
-                      } else {
-                        setRemoving({ ...removing, phase: 'merge' });
-                      }
                     }
                   }}
                 >
