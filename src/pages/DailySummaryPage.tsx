@@ -203,12 +203,6 @@ export default function DailySummaryPage() {
                       </h2>
                       <div className="daily-table-wrap">
                         <table className="daily-table">
-                          <thead>
-                            <tr>
-                              <th scope="col">时间</th>
-                              <th scope="col">事项与具体做法</th>
-                            </tr>
-                          </thead>
                           {group.plans.map((entry) => (
                             <tbody
                               className="daily-table__plan-group"

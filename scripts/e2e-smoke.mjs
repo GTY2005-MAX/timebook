@@ -3029,7 +3029,7 @@ async function run() {
         expandedCount: document.querySelectorAll('.daily-toggle[aria-expanded="true"]').length,
         firstExpanded: document.querySelector('.daily-toggle')?.getAttribute('aria-expanded'),
         panelHeading: document.querySelector('.daily-panel__date')?.textContent?.trim(),
-        headers: [...document.querySelectorAll('.daily-table th')].map((node) => node.textContent?.trim()),
+        headerCount: document.querySelectorAll('.daily-table th, .daily-table thead').length,
         groupLabels: [...document.querySelectorAll('.daily-table__group-label')]
           .map((node) => node.textContent?.trim()),
         times: rows.map((row) => row.querySelector('.daily-table__time-range')?.textContent?.trim()),
@@ -3049,8 +3049,7 @@ async function run() {
       summaryExpanded.expandedCount === 1 &&
         summaryExpanded.firstExpanded === 'true' &&
         summaryExpanded.panelHeading === '2026年12月24日' &&
-        JSON.stringify(summaryExpanded.headers) ===
-          JSON.stringify(['时间', '事项与具体做法']) &&
+        summaryExpanded.headerCount === 0 &&
         JSON.stringify(summaryExpanded.groupLabels) ===
           JSON.stringify(['未匹配记录']) &&
         summaryExpanded.semanticTable &&

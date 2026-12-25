@@ -1361,17 +1361,6 @@ select:disabled {
   table-layout: fixed;
 }
 
-.daily-table th {
-  padding: 8px 10px;
-  border: 0;
-  background: var(--color-surface-subtle);
-  color: var(--color-muted);
-  font-size: 12px;
-  font-weight: 680;
-  text-align: left;
-}
-
-.daily-table th:first-child,
 .daily-table td:first-child {
   width: 96px;
 }
@@ -1692,12 +1681,10 @@ select:disabled {
     padding: 0 10px 10px;
   }
 
-  .daily-table th,
   .daily-table td {
     padding: 9px 8px;
   }
 
-  .daily-table th:first-child,
   .daily-table td:first-child {
     width: 88px;
   }
