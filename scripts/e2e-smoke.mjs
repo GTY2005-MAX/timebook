@@ -3563,6 +3563,7 @@ async function run() {
       const timerTime = document.querySelector('.timer-page #start-time');
       const sheetBox = sheet.getBoundingClientRect();
       const dateBox = dateInput.getBoundingClientRect();
+      const dateStyle = getComputedStyle(dateInput);
       const style = (element) => {
         const value = getComputedStyle(element);
         return {
@@ -3587,6 +3588,11 @@ async function run() {
           dateBox.right <= sheetBox.right &&
           dateInput.scrollWidth <= dateInput.clientWidth &&
           sheet.scrollWidth <= sheet.clientWidth,
+        dateWeight: dateStyle.fontWeight,
+        dateAlign: dateStyle.textAlign,
+        dateBorderWidth: dateStyle.borderTopWidth,
+        dateBackground: dateStyle.backgroundColor,
+        dateShadow: dateStyle.boxShadow,
         timeStyles: times.map(style),
         timerTimeStyle: style(timerTime),
       };
@@ -3594,8 +3600,13 @@ async function run() {
     check(
       summaryEditorLayout.sheetFocused &&
         !summaryEditorLayout.dateFocused &&
-        summaryEditorLayout.dateContained,
-      '总结点击后只打开编辑弹层，不自动聚焦日期或撑出弹层横向边界',
+        summaryEditorLayout.dateContained &&
+        Number(summaryEditorLayout.dateWeight) >= 700 &&
+        summaryEditorLayout.dateAlign === 'center' &&
+        summaryEditorLayout.dateBorderWidth === '0px' &&
+        summaryEditorLayout.dateBackground === 'rgba(0, 0, 0, 0)' &&
+        summaryEditorLayout.dateShadow === 'none',
+      '总结点击后只打开编辑弹层，日期无框加粗居中且不撑出横向边界',
     );
     check(
       summaryEditorLayout.timeStyles.length === 2 &&
