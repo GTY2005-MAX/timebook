@@ -1,0 +1,4 @@
+interface:
+  display_name: "计时本进度守门"
+  short_description: "在计时本项目中接续上下文、控制读取范围并在每次修改后更新进度"
+  default_prompt: "使用 $timebook-progress 接续“计时本”项目，然后完成："
