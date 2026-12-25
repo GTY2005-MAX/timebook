@@ -2,172 +2,102 @@ import type { TimeRecord } from '../types';
 import { BACKUP_SCHEMA, BACKUP_VERSION } from './export';
 
 export type ImportFormat = 'json' | 'markdown' | 'text' | 'html';
-
 export interface ParsedRecordsFile {
   format: ImportFormat;
   records: TimeRecord[];
   invalidCount: number;
 }
-
 export interface MergedRecords {
   records: TimeRecord[];
   importedCount: number;
   duplicateCount: number;
 }
 
-const LOCAL_DATE_TIME_PATTERN =
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null;
+const dateTimePattern =
   /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/;
-const LEGACY_DATE_PATTERN = /^(\d{4})年(\d{1,2})月(\d{1,2})日$/;
-const LEGACY_TIME_PATTERN =
-  /^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$/;
-const TEXT_DIVIDER = '----------------------------------------';
+const legacyDate = /^(\d{4})年(\d{1,2})月(\d{1,2})日$/;
+const legacyTime = /^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$/;
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
-function parseLocalDateTime(value: string): Date | null {
-  const match = LOCAL_DATE_TIME_PATTERN.exec(value);
+function localDateTime(value: string): Date | null {
+  const match = dateTimePattern.exec(value);
   if (!match) return null;
-
-  const [, rawYear, rawMonth, rawDay, rawHour, rawMinute, rawSecond] =
-    match;
-  const year = Number(rawYear);
-  const month = Number(rawMonth);
-  const day = Number(rawDay);
-  const hour = Number(rawHour);
-  const minute = Number(rawMinute);
-  const second = Number(rawSecond ?? 0);
+  const values = match.slice(1).map((part) => Number(part ?? 0));
+  const [year, month, day, hour, minute, second] = values;
   const date = new Date(year, month - 1, day, hour, minute, second);
-
-  if (
-    date.getFullYear() !== year ||
-    date.getMonth() !== month - 1 ||
-    date.getDate() !== day ||
-    date.getHours() !== hour ||
-    date.getMinutes() !== minute ||
-    date.getSeconds() !== second
-  ) {
-    return null;
-  }
-
-  return date;
+  return date.getFullYear() === year && date.getMonth() === month - 1 &&
+    date.getDate() === day && date.getHours() === hour &&
+    date.getMinutes() === minute && date.getSeconds() === second ? date : null;
 }
 
-function parseBackupRecord(value: unknown): TimeRecord | null {
+function backupRecord(value: unknown): TimeRecord | null {
   if (!isObject(value)) return null;
-
-  const {
-    id,
-    startTime,
-    endTime,
-    activity,
-    detail,
-    durationMinutes,
-    createdAt,
-  } = value;
+  const { id, startTime, endTime, activity, detail, durationMinutes, createdAt } = value;
   if (
-    typeof id !== 'string' ||
-    !id.trim() ||
-    typeof startTime !== 'string' ||
-    typeof endTime !== 'string' ||
-    typeof activity !== 'string' ||
-    !activity.trim() ||
-    typeof detail !== 'string' ||
-    typeof durationMinutes !== 'number' ||
-    !Number.isFinite(durationMinutes) ||
-    durationMinutes < 0 ||
-    typeof createdAt !== 'string' ||
-    Number.isNaN(Date.parse(createdAt))
-  ) {
-    return null;
-  }
-
-  const start = parseLocalDateTime(startTime);
-  const end = parseLocalDateTime(endTime);
-  if (!start || !end || end.getTime() < start.getTime()) return null;
-
-  return {
-    id,
-    startTime,
-    endTime,
-    activity,
-    detail,
-    durationMinutes,
-    createdAt,
-  };
+    typeof id !== 'string' || !id.trim() ||
+    typeof startTime !== 'string' || typeof endTime !== 'string' ||
+    typeof activity !== 'string' || !activity.trim() ||
+    typeof detail !== 'string' || typeof durationMinutes !== 'number' ||
+    !Number.isFinite(durationMinutes) || durationMinutes < 0 ||
+    typeof createdAt !== 'string' || Number.isNaN(Date.parse(createdAt))
+  ) return null;
+  const start = localDateTime(startTime);
+  const end = localDateTime(endTime);
+  return start && end && end >= start
+    ? { id, startTime, endTime, activity, detail, durationMinutes, createdAt }
+    : null;
 }
 
-function recordFingerprint(record: TimeRecord): string {
-  return JSON.stringify([
+const fingerprint = (record: TimeRecord) =>
+  JSON.stringify([
     record.startTime,
     record.endTime,
     record.activity,
     record.detail.replace(/\r\n?/g, '\n'),
     record.durationMinutes,
   ]);
-}
 
-function stableHash(value: string): string {
+function stableHash(value: string) {
   let hash = 0x811c9dc5;
-
   for (let index = 0; index < value.length; index += 1) {
     hash ^= value.charCodeAt(index);
     hash = Math.imul(hash, 0x01000193);
   }
-
   return (hash >>> 0).toString(36);
 }
 
-function decodeLegacyRecord(
+function decode(
   dateText: string,
   timeText: string,
   activity: string,
   detail: string,
 ): TimeRecord | null {
-  const dateMatch = LEGACY_DATE_PATTERN.exec(dateText.trim());
-  const timeMatch = LEGACY_TIME_PATTERN.exec(timeText.trim());
-  if (!dateMatch || !timeMatch || !activity.trim()) return null;
-
-  const [, rawYear, rawMonth, rawDay] = dateMatch;
-  const [, rawStartHour, rawStartMinute, rawEndHour, rawEndMinute] =
-    timeMatch;
-  const year = Number(rawYear);
-  const month = Number(rawMonth);
-  const day = Number(rawDay);
-  const startHour = Number(rawStartHour);
-  const startMinute = Number(rawStartMinute);
-  const endHour = Number(rawEndHour);
-  const endMinute = Number(rawEndMinute);
+  const date = legacyDate.exec(dateText.trim());
+  const time = legacyTime.exec(timeText.trim());
+  if (!date || !time || !activity.trim()) return null;
+  const [year, month, day] = date.slice(1).map(Number);
+  const [startHour, startMinute, endHour, endMinute] = time.slice(1).map(Number);
   const start = new Date(year, month - 1, day, startHour, startMinute);
-
   if (
     start.getFullYear() !== year ||
     start.getMonth() !== month - 1 ||
     start.getDate() !== day
-  ) {
-    return null;
-  }
-
+  ) return null;
   const durationMinutes =
     endHour * 60 + endMinute - (startHour * 60 + startMinute);
   if (durationMinutes < 0) return null;
-
-  const pad = (number: number) => String(number).padStart(2, '0');
-  const dateStamp = `${rawYear}-${pad(month)}-${pad(day)}`;
-  const startTime = `${dateStamp}T${rawStartHour}:${rawStartMinute}`;
-  const endTime = `${dateStamp}T${rawEndHour}:${rawEndMinute}`;
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const dateStamp = `${year}-${pad(month)}-${pad(day)}`;
+  const startTime = `${dateStamp}T${pad(startHour)}:${pad(startMinute)}`;
+  const endTime = `${dateStamp}T${pad(endHour)}:${pad(endMinute)}`;
   const normalizedDetail = detail === '（未填写）' ? '' : detail;
-  const fingerprint = JSON.stringify([
-    startTime,
-    endTime,
-    activity,
-    normalizedDetail.replace(/\r\n?/g, '\n'),
-    durationMinutes,
-  ]);
-
+  const hash = stableHash(JSON.stringify([
+    startTime, endTime, activity,
+    normalizedDetail.replace(/\r\n?/g, '\n'), durationMinutes,
+  ]));
   return {
-    id: `import-${stableHash(fingerprint)}`,
+    id: `import-${hash}`,
     startTime,
     endTime,
     activity,
@@ -177,264 +107,115 @@ function decodeLegacyRecord(
   };
 }
 
-function parseJsonBackup(content: string): ParsedRecordsFile {
+function jsonBackup(content: string): ParsedRecordsFile {
   let parsed: unknown;
   try {
     parsed = JSON.parse(content);
   } catch {
     throw new Error('JSON 备份文件格式无效');
   }
-
   if (
-    !isObject(parsed) ||
-    parsed.schema !== BACKUP_SCHEMA ||
-    parsed.version !== BACKUP_VERSION ||
-    typeof parsed.exportedAt !== 'string' ||
-    Number.isNaN(Date.parse(parsed.exportedAt)) ||
-    !Array.isArray(parsed.records)
-  ) {
-    throw new Error('JSON 备份文件格式或版本不受支持');
-  }
-
-  const records = parsed.records.map(parseBackupRecord);
-  if (records.some((record): record is null => record === null)) {
+    !isObject(parsed) || parsed.schema !== BACKUP_SCHEMA ||
+    parsed.version !== BACKUP_VERSION || typeof parsed.exportedAt !== 'string' ||
+    Number.isNaN(Date.parse(parsed.exportedAt)) || !Array.isArray(parsed.records)
+  ) throw new Error('JSON 备份文件格式或版本不受支持');
+  const records = parsed.records.map(backupRecord);
+  if (records.some((record) => record === null)) {
     throw new Error('JSON 备份中包含无效记录，未导入任何内容');
   }
-
   return {
     format: 'json',
-    records: records.filter((record): record is TimeRecord => record !== null),
+    records: records as TimeRecord[],
     invalidCount: 0,
   };
 }
 
-function unescapeMarkdown(value: string): string {
-  return value.replace(/\\([\\`*_{}[\]()#+\-.!|>])/g, '$1');
-}
+const unescape = (value: string) =>
+  value.replace(/\\([\\`*_{}[\]()#+\-.!|>])/g, '$1');
 
-function parseMarkdownRecords(content: string): ParsedRecordsFile {
+function textRecords(content: string, markdown: boolean): ParsedRecordsFile {
   const lines = content.split(/\r?\n/);
-  const headings: Array<{
-    index: number;
-    date: string;
-    timeRange: string;
-  }> = [];
-
+  const headingPattern = markdown
+    ? /^## \d+\. (.+?) (\d{2}:\d{2}-\d{2}:\d{2})\s*$/
+    : /^\[\d+\] (.+?) (\d{2}:\d{2}-\d{2}:\d{2})\s*$/;
+  const activityPrefix = markdown ? '- 事项：' : '事项：';
+  const durationPrefix = markdown ? '- 时长：' : '时长：';
+  const detailHeader = markdown ? '- 具体做法：' : '具体做法：';
+  const decodeLine = markdown ? unescape : (value: string) => value;
+  const headings: Array<{ index: number; date: string; range: string }> = [];
   lines.forEach((line, index) => {
-    const match =
-      /^## \d+\. (.+?) (\d{2}:\d{2}-\d{2}:\d{2})\s*$/.exec(
-        line,
+    const match = headingPattern.exec(line);
+    if (match) headings.push({
+      index,
+      date: decodeLine(match[1]),
+      range: match[2],
+    });
+  });
+
+  const records: TimeRecord[] = [];
+  let invalidCount = 0;
+  headings.forEach((heading, position) => {
+    const section = lines.slice(
+      heading.index + 1,
+      headings[position + 1]?.index ?? lines.length,
+    );
+    let cursor = section.findIndex((line) => Boolean(line.trim()));
+    const activity = section[cursor]?.startsWith(activityPrefix)
+      ? [decodeLine(section[cursor].slice(activityPrefix.length))]
+      : null;
+    if (!activity) return void invalidCount++;
+    cursor += 1;
+    while (cursor < section.length && !section[cursor].startsWith(durationPrefix)) {
+      activity.push(decodeLine(section[cursor++]));
+    }
+    if (
+      !section[cursor]?.startsWith(durationPrefix) ||
+      section[cursor + 1] !== detailHeader
+    ) return void invalidCount++;
+    cursor += 2;
+    if (!markdown) {
+      const divider = section.findIndex(
+        (line, index) => index >= cursor && line === '----------------------------------------',
       );
-    if (match) {
-      headings.push({
-        index,
-        date: unescapeMarkdown(match[1]),
-        timeRange: match[2],
-      });
+      if (divider >= 0) section.length = divider;
     }
+    const detail = markdown
+      ? section.slice(cursor).filter((line) => line.startsWith('  ')).map((line) => unescape(line.slice(2)))
+      : section.slice(cursor);
+    while (detail[detail.length - 1] === '') detail.pop();
+    const record = detail.length
+      ? decode(heading.date, heading.range, activity.join('\n'), detail.join('\n'))
+      : null;
+    if (record) records.push(record);
+    else invalidCount += 1;
   });
+  return { format: markdown ? 'markdown' : 'text', records, invalidCount };
+}
 
+function htmlText(node: Node): string {
+  return [...node.childNodes].map((child) =>
+    child.nodeName === 'BR'
+      ? '\n'
+      : child.nodeType === Node.TEXT_NODE
+        ? child.textContent ?? ''
+        : htmlText(child)).join('');
+}
+
+function htmlRecords(content: string): ParsedRecordsFile {
+  const document = new DOMParser().parseFromString(content, 'text/html');
   const records: TimeRecord[] = [];
   let invalidCount = 0;
-
-  headings.forEach((heading, headingIndex) => {
-    const sectionEnd =
-      headings[headingIndex + 1]?.index ?? lines.length;
-    const section = lines.slice(heading.index + 1, sectionEnd);
-    let cursor = 0;
-    while (cursor < section.length && !section[cursor].trim()) {
-      cursor += 1;
-    }
-
-    const activityMatch = /^- 事项：(.*)$/.exec(section[cursor] ?? '');
-    if (!activityMatch) {
-      invalidCount += 1;
-      return;
-    }
-
-    const activityLines = [unescapeMarkdown(activityMatch[1])];
-    cursor += 1;
-    while (
-      cursor < section.length &&
-      !section[cursor].startsWith('- 时长：')
-    ) {
-      activityLines.push(unescapeMarkdown(section[cursor]));
-      cursor += 1;
-    }
-
-    if (
-      !section[cursor]?.startsWith('- 时长：') ||
-      section[cursor + 1] !== '- 具体做法：'
-    ) {
-      invalidCount += 1;
-      return;
-    }
-
-    cursor += 2;
-    while (cursor < section.length && !section[cursor].trim()) {
-      cursor += 1;
-    }
-    const detailLines: string[] = [];
-    while (cursor < section.length && section[cursor].startsWith('  ')) {
-      detailLines.push(unescapeMarkdown(section[cursor].slice(2)));
-      cursor += 1;
-    }
-
-    if (detailLines.length === 0) {
-      invalidCount += 1;
-      return;
-    }
-
-    const record = decodeLegacyRecord(
-      heading.date,
-      heading.timeRange,
-      activityLines.join('\n'),
-      detailLines.join('\n'),
+  document.querySelectorAll('.records .record').forEach((card) => {
+    const detail = card.querySelector('.detail');
+    const record = decode(
+      card.querySelector('.record__date')?.textContent ?? '',
+      card.querySelector('.record__time')?.textContent ?? '',
+      card.querySelector('.record__activity')?.textContent ?? '',
+      !detail ? '' : detail.classList.contains('detail--empty') ? '' : htmlText(detail),
     );
-    if (record) {
-      records.push(record);
-    } else {
-      invalidCount += 1;
-    }
+    if (record) records.push(record);
+    else invalidCount += 1;
   });
-
-  return { format: 'markdown', records, invalidCount };
-}
-
-function parseTextRecords(content: string): ParsedRecordsFile {
-  const lines = content.split(/\r?\n/);
-  const headings: Array<{
-    index: number;
-    date: string;
-    timeRange: string;
-  }> = [];
-
-  lines.forEach((line, index) => {
-    const match =
-      /^\[\d+\] (.+?) (\d{2}:\d{2}-\d{2}:\d{2})\s*$/.exec(line);
-    if (match) {
-      headings.push({
-        index,
-        date: match[1],
-        timeRange: match[2],
-      });
-    }
-  });
-
-  const records: TimeRecord[] = [];
-  let invalidCount = 0;
-
-  headings.forEach((heading, headingIndex) => {
-    const sectionEnd =
-      headings[headingIndex + 1]?.index ?? lines.length;
-    const section = lines.slice(heading.index + 1, sectionEnd);
-    let cursor = 0;
-    const activityMatch = /^事项：(.*)$/.exec(section[cursor] ?? '');
-    if (!activityMatch) {
-      invalidCount += 1;
-      return;
-    }
-
-    const activityLines = [activityMatch[1]];
-    cursor += 1;
-    while (cursor < section.length && !section[cursor].startsWith('时长：')) {
-      activityLines.push(section[cursor]);
-      cursor += 1;
-    }
-
-    if (
-      !section[cursor]?.startsWith('时长：') ||
-      section[cursor + 1] !== '具体做法：'
-    ) {
-      invalidCount += 1;
-      return;
-    }
-
-    cursor += 2;
-    let detailEnd = section.length;
-    for (let index = section.length - 1; index >= cursor; index -= 1) {
-      if (section[index] === TEXT_DIVIDER) {
-        detailEnd = index;
-        break;
-      }
-    }
-
-    const detailLines = section.slice(cursor, detailEnd);
-    while (
-      detailLines.length > 0 &&
-      detailLines[detailLines.length - 1] === ''
-    ) {
-      detailLines.pop();
-    }
-    if (detailLines.length === 0) {
-      invalidCount += 1;
-      return;
-    }
-
-    const record = decodeLegacyRecord(
-      heading.date,
-      heading.timeRange,
-      activityLines.join('\n'),
-      detailLines.join('\n'),
-    );
-    if (record) {
-      records.push(record);
-    } else {
-      invalidCount += 1;
-    }
-  });
-
-  return { format: 'text', records, invalidCount };
-}
-
-function htmlTextWithBreaks(node: Node): string {
-  let text = '';
-
-  for (const child of Array.from(node.childNodes)) {
-    if (child.nodeName === 'BR') {
-      text += '\n';
-    } else if (child.nodeType === Node.TEXT_NODE) {
-      text += child.textContent ?? '';
-    } else {
-      text += htmlTextWithBreaks(child);
-    }
-  }
-
-  return text;
-}
-
-function parseHtmlRecords(content: string): ParsedRecordsFile {
-  const documentNode = new DOMParser().parseFromString(
-    content,
-    'text/html',
-  );
-  const cards = [
-    ...documentNode.querySelectorAll('.records .record'),
-  ];
-  const records: TimeRecord[] = [];
-  let invalidCount = 0;
-
-  for (const card of cards) {
-    const date = card.querySelector('.record__date')?.textContent ?? '';
-    const timeRange =
-      card.querySelector('.record__time')?.textContent ?? '';
-    const activity =
-      card.querySelector('.record__activity')?.textContent ?? '';
-    const detailElement = card.querySelector('.detail');
-    const detail = detailElement
-      ? detailElement.classList.contains('detail--empty')
-        ? ''
-        : htmlTextWithBreaks(detailElement)
-      : '';
-    const record = decodeLegacyRecord(date, timeRange, activity, detail);
-
-    if (record) {
-      records.push(record);
-    } else {
-      invalidCount += 1;
-    }
-  }
-
   return { format: 'html', records, invalidCount };
 }
 
@@ -442,27 +223,21 @@ export function parseRecordsFile(rawContent: string): ParsedRecordsFile {
   const content = rawContent.replace(/^\uFEFF/, '');
   const trimmed = content.trim();
   if (!trimmed) throw new Error('文件内容为空');
-
-  let parsed: ParsedRecordsFile;
-  if (/^[\[{]/.test(trimmed)) {
-    parsed = parseJsonBackup(trimmed);
-  } else if (/^<!doctype html\b|^<html\b/i.test(trimmed)) {
-    parsed = parseHtmlRecords(content);
-  } else if (/^# 计时本记录(?:\r?\n|$)/.test(trimmed)) {
-    parsed = parseMarkdownRecords(content);
-  } else if (/^计时本记录\r?\n=+/.test(trimmed)) {
-    parsed = parseTextRecords(content);
-  } else {
-    throw new Error('不支持此文件格式');
+  const parsed = /^[\[{]/.test(trimmed)
+    ? jsonBackup(trimmed)
+    : /^<!doctype html\b|^<html\b/i.test(trimmed)
+      ? htmlRecords(content)
+      : /^# 计时本记录(?:\r?\n|$)/.test(trimmed)
+        ? textRecords(content, true)
+        : /^计时本记录\r?\n=+/.test(trimmed)
+          ? textRecords(content, false)
+          : null;
+  if (!parsed) throw new Error('不支持此文件格式');
+  if (!parsed.records.length) {
+    throw new Error(parsed.invalidCount
+      ? '未找到可导入的有效记录'
+      : '文件中没有可导入的记录');
   }
-
-  if (parsed.records.length === 0) {
-    if (parsed.invalidCount > 0) {
-      throw new Error('未找到可导入的有效记录');
-    }
-    throw new Error('文件中没有可导入的记录');
-  }
-
   return parsed;
 }
 
@@ -470,35 +245,27 @@ export function mergeImportedRecords(
   current: TimeRecord[],
   imported: TimeRecord[],
 ): MergedRecords {
-  const merged = [...current];
-  const fingerprints = new Set(current.map(recordFingerprint));
-  const usedIds = new Set(current.map((record) => record.id));
+  const records = [...current];
+  const fingerprints = new Set(current.map(fingerprint));
+  const ids = new Set(current.map((record) => record.id));
   let importedCount = 0;
   let duplicateCount = 0;
-
   for (const record of imported) {
-    const fingerprint = recordFingerprint(record);
-    if (fingerprints.has(fingerprint)) {
+    const key = fingerprint(record);
+    if (fingerprints.has(key)) {
       duplicateCount += 1;
       continue;
     }
-
     let id = record.id;
-    if (!id || usedIds.has(id)) {
-      const baseId = `import-${stableHash(fingerprint)}`;
-      id = baseId;
-      let suffix = 2;
-      while (usedIds.has(id)) {
-        id = `${baseId}-${suffix}`;
-        suffix += 1;
-      }
+    if (!id || ids.has(id)) {
+      const base = `import-${stableHash(key)}`;
+      id = base;
+      for (let suffix = 2; ids.has(id); suffix += 1) id = `${base}-${suffix}`;
     }
-
-    merged.push({ ...record, id });
-    fingerprints.add(fingerprint);
-    usedIds.add(id);
+    records.push({ ...record, id });
+    fingerprints.add(key);
+    ids.add(id);
     importedCount += 1;
   }
-
-  return { records: merged, importedCount, duplicateCount };
+  return { records, importedCount, duplicateCount };
 }

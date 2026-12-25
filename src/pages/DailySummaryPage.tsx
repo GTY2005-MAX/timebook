@@ -11,289 +11,161 @@ import {
 } from '../lib/time';
 import type { DailyPlan, PlanItem, TimeRecord } from '../types';
 
-interface PlanEntry {
-  item: PlanItem;
+interface Group {
+  key: string;
+  label: string;
   records: TimeRecord[];
+  plans: Array<{ item: PlanItem; records: TimeRecord[] }>;
+  unmatched: TimeRecord[];
 }
 
-interface SummaryGroup {
-  dateKey: string;
-  dateLabel: string;
-  records: TimeRecord[];
-  plans: PlanEntry[];
-  unmatchedRecords: TimeRecord[];
-}
-
-function recordTimestamp(record: TimeRecord): number {
-  return parseDateTimeLocal(record.startTime)?.getTime() ?? 0;
-}
-
-function recordDateKey(record: TimeRecord): string {
-  const date = parseDateTimeLocal(record.startTime);
-  return date ? toDateStamp(date) : 'invalid';
-}
-
-function recordMinutes(record: TimeRecord): number {
-  const date = parseDateTimeLocal(record.startTime);
+const asDate = (value: string) => parseDateTimeLocal(value);
+const timestamp = (record: TimeRecord) =>
+  asDate(record.startTime)?.getTime() ?? 0;
+const minuteOfDay = (value: string) => {
+  const date = asDate(value);
   return date ? date.getHours() * 60 + date.getMinutes() : 0;
-}
+};
+const planMinute = (value: string) =>
+  Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
 
-function planMinutes(value: string): number {
-  return Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
-}
+function groups(records: TimeRecord[], plans: DailyPlan[]): Group[] {
+  const byDate = new Map<string, TimeRecord[]>();
+  records.forEach((record) => {
+    const date = asDate(record.startTime);
+    const key = date ? toDateStamp(date) : 'invalid';
+    byDate.set(key, [...(byDate.get(key) ?? []), record]);
+  });
+  const planByDate = new Map(plans.map((plan) => [plan.date, plan]));
+  const keys = new Set([...byDate.keys(), ...planByDate.keys()]);
 
-function buildSummaryGroups(
-  records: TimeRecord[],
-  plans: DailyPlan[],
-): SummaryGroup[] {
-  const recordsByDate = new Map<string, TimeRecord[]>();
-  for (const record of records) {
-    const dateKey = recordDateKey(record);
-    const group = recordsByDate.get(dateKey);
-    if (group) group.push(record);
-    else recordsByDate.set(dateKey, [record]);
-  }
-
-  const plansByDate = new Map(
-    plans.map((plan) => [plan.date, plan] as const),
-  );
-  const dateKeys = new Set([...recordsByDate.keys(), ...plansByDate.keys()]);
-
-  return [...dateKeys]
-    .map((dateKey) => {
-      const groupRecords = [...(recordsByDate.get(dateKey) ?? [])].sort(
-        (first, second) => {
-          const timeDifference =
-            recordTimestamp(first) - recordTimestamp(second);
-          if (timeDifference !== 0) return timeDifference;
-          return first.createdAt.localeCompare(second.createdAt);
-        },
-      );
-      const plan = plansByDate.get(dateKey);
-      const planItems = [...(plan?.items ?? [])]
-        .map((item, index) => ({ item, index }))
-        .sort(
-          (first, second) =>
-            first.item.startTime.localeCompare(second.item.startTime) ||
-            first.index - second.index,
-        )
-        .map(({ item }) => item);
-      const matchedRecords = new Set<string>();
-      const planEntries = planItems.map((item) => {
-        const start = planMinutes(item.startTime);
-        const matching = groupRecords.filter((record) => {
-          const matches = recordMinutes(record) >= start;
-          if (matches) matchedRecords.add(record.id);
-          return matches;
-        });
-        return { item, records: matching };
+  return [...keys].map((key) => {
+    const dayRecords = [...(byDate.get(key) ?? [])].sort(
+      (a, b) => timestamp(a) - timestamp(b) || a.createdAt.localeCompare(b.createdAt),
+    );
+    const plan = planByDate.get(key);
+    const items = [...(plan?.items ?? [])]
+      .map((item, index) => ({ item, index }))
+      .sort((a, b) =>
+        a.item.startTime.localeCompare(b.item.startTime) || a.index - b.index)
+      .map(({ item }) => item);
+    const matched = new Set<string>();
+    const planRows = items.map((item) => {
+      const start = planMinute(item.startTime);
+      const matchedRecords = dayRecords.filter((record) => {
+        const match = minuteOfDay(record.startTime) >= start;
+        if (match) matched.add(record.id);
+        return match;
       });
-
-      return {
-        dateKey,
-        dateLabel:
-          dateKey === 'invalid'
-            ? '日期无效'
-            : plan
-              ? formatDateValue(dateKey)
-              : formatRecordDate(groupRecords[0].startTime),
-        records: groupRecords,
-        plans: planEntries,
-        unmatchedRecords: groupRecords.filter(
-          (record) => !matchedRecords.has(record.id),
-        ),
-      };
-    })
-    .sort((first, second) => {
-      if (first.dateKey === 'invalid') return 1;
-      if (second.dateKey === 'invalid') return -1;
-      return second.dateKey.localeCompare(first.dateKey);
+      return { item, records: matchedRecords };
     });
+    return {
+      key,
+      label: key === 'invalid'
+        ? '日期无效'
+        : plan ? formatDateValue(key) : formatRecordDate(dayRecords[0].startTime),
+      records: dayRecords,
+      plans: planRows,
+      unmatched: dayRecords.filter((record) => !matched.has(record.id)),
+    };
+  }).sort((a, b) =>
+    a.key === 'invalid' ? 1 : b.key === 'invalid' ? -1 : b.key.localeCompare(a.key));
 }
 
-function recordDetail(record: TimeRecord): string {
-  return record.detail.trim() || '（未填写）';
-}
-
-function summaryMeta(group: SummaryGroup): string {
-  const parts: string[] = [];
-  if (group.plans.length > 0) parts.push(`${group.plans.length}项计划`);
-  if (group.records.length > 0) parts.push(`${group.records.length}条记录`);
-  return parts.join(' · ');
-}
-
-function planDetail(item: PlanItem): string {
-  return item.detail.trim() || '（未填写）';
-}
-
-function planDuration(item: PlanItem): number {
+function RecordRow({ record }: { record: TimeRecord }) {
   return (
-    calculateClockDurationMinutes(item.startTime, item.endTime) ?? 0
+    <tr className="daily-table__record-row">
+      <td className="daily-table__time">
+        <span className="daily-table__time-range">
+          {formatRecordTimeRange(record.startTime, record.endTime)}
+        </span>
+        <span className="daily-table__duration daily-table__duration--record">
+          {formatDuration(record.durationMinutes)}
+        </span>
+      </td>
+      <td className="daily-table__content">
+        <p className="daily-table__activity">{record.activity}</p>
+        <p className={`daily-table__detail${record.detail.trim() ? '' : ' is-empty'}`}>
+          {record.detail.trim() || '（未填写）'}
+        </p>
+      </td>
+    </tr>
   );
 }
 
 export default function DailySummaryPage() {
   const { records, plans } = useTimebook();
-  const [expandedDate, setExpandedDate] = useState<string | null>(null);
-  const dailyGroups = useMemo(
-    () => buildSummaryGroups(records, plans),
-    [plans, records],
-  );
-
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const days = useMemo(() => groups(records, plans), [plans, records]);
   useEffect(() => {
-    if (
-      expandedDate &&
-      !dailyGroups.some((group) => group.dateKey === expandedDate)
-    ) {
-      setExpandedDate(null);
-    }
-  }, [dailyGroups, expandedDate]);
+    if (expanded && !days.some((day) => day.key === expanded)) setExpanded(null);
+  }, [days, expanded]);
 
   return (
-    <section
-      className="page-content summary-page"
-      aria-labelledby="summary-title"
-    >
-      <h1 id="summary-title" className="sr-only">
-        每日总结
-      </h1>
-
+    <section className="page-content summary-page" aria-labelledby="summary-title">
+      <h1 id="summary-title" className="sr-only">每日总结</h1>
       <div className="scroll-box summary-scroll-box">
-        {dailyGroups.length === 0 ? (
+        {!days.length ? (
           <div className="empty-state empty-state--roomy">
             <p>还没有计划或记录</p>
             <span>保存每日计划或完成一次计时后，每日总结会出现在这里。</span>
           </div>
         ) : (
           <div className="daily-list">
-            {dailyGroups.map((group) => {
-              const isExpanded = expandedDate === group.dateKey;
-              const panelId = `daily-panel-${group.dateKey}`;
-
+            {days.map((day) => {
+              const open = expanded === day.key;
+              const panelId = `daily-panel-${day.key}`;
+              const meta = [
+                day.plans.length ? `${day.plans.length}项计划` : '',
+                day.records.length ? `${day.records.length}条记录` : '',
+              ].filter(Boolean).join(' · ');
               return (
-                <section
-                  className={`daily-group${isExpanded ? ' is-expanded' : ''}`}
-                  key={group.dateKey}
-                >
+                <section className={`daily-group${open ? ' is-expanded' : ''}`} key={day.key}>
                   <button
                     className="daily-toggle"
                     type="button"
-                    aria-expanded={isExpanded}
+                    aria-expanded={open}
                     aria-controls={panelId}
-                    onClick={() =>
-                      setExpandedDate(isExpanded ? null : group.dateKey)
-                    }
+                    onClick={() => setExpanded(open ? null : day.key)}
                   >
-                    <span className="daily-toggle__date">
-                      {group.dateLabel}
-                    </span>
-                    <span className="daily-toggle__meta">
-                      {summaryMeta(group)}
-                    </span>
-                    <span
-                      className="daily-toggle__chevron"
-                      aria-hidden="true"
-                    />
+                    <span className="daily-toggle__date">{day.label}</span>
+                    <span className="daily-toggle__meta">{meta}</span>
+                    <span className="daily-toggle__chevron" aria-hidden="true" />
                   </button>
-
-                  {isExpanded && (
+                  {open && (
                     <div className="daily-panel" id={panelId}>
-                      <h2 className="daily-panel__date">
-                        {group.dateLabel}
-                      </h2>
+                      <h2 className="daily-panel__date">{day.label}</h2>
                       <div className="daily-table-wrap">
                         <table className="daily-table">
-                          {group.plans.map((entry) => (
-                            <tbody
-                              className="daily-table__plan-group"
-                              key={`${group.dateKey}-${entry.item.id}`}
-                            >
+                          {day.plans.map(({ item, records: matches }) => (
+                            <tbody className="daily-table__plan-group" key={`${day.key}-${item.id}`}>
                               <tr className="daily-table__plan-row">
                                 <td className="daily-table__time">
                                   <span className="daily-table__time-range">
-                                    {entry.item.startTime}-
-                                    {entry.item.endTime}
+                                    {item.startTime}-{item.endTime}
                                   </span>
                                   <span className="daily-table__duration daily-table__duration--plan">
-                                    {formatDuration(planDuration(entry.item))}
+                                    {formatDuration(calculateClockDurationMinutes(
+                                      item.startTime, item.endTime,
+                                    ) ?? 0)}
                                   </span>
                                 </td>
                                 <td className="daily-table__content">
-                                  <p className="daily-table__activity">
-                                    {entry.item.activity}
-                                  </p>
+                                  <p className="daily-table__activity">{item.activity}</p>
                                   <p className="daily-table__detail">
-                                    {planDetail(entry.item)}
+                                    {item.detail.trim() || '（未填写）'}
                                   </p>
                                 </td>
                               </tr>
-                              {entry.records.map((record) => (
-                                <tr
-                                  className="daily-table__record-row"
-                                  key={`${entry.item.id}-${record.id}`}
-                                >
-                                  <td className="daily-table__time">
-                                    <span className="daily-table__time-range">
-                                      {formatRecordTimeRange(
-                                        record.startTime,
-                                        record.endTime,
-                                      )}
-                                    </span>
-                                    <span className="daily-table__duration daily-table__duration--record">
-                                    {formatDuration(record.durationMinutes)}
-                                    </span>
-                                  </td>
-                                  <td className="daily-table__content">
-                                    <p className="daily-table__activity">
-                                      {record.activity}
-                                    </p>
-                                    <p
-                                      className={`daily-table__detail${
-                                        record.detail.trim()
-                                          ? ''
-                                          : ' is-empty'
-                                      }`}
-                                    >
-                                      {recordDetail(record)}
-                                    </p>
-                                  </td>
-                                </tr>
+                              {matches.map((record) => (
+                                <RecordRow record={record} key={`${item.id}-${record.id}`} />
                               ))}
                             </tbody>
                           ))}
-                          {group.unmatchedRecords.length > 0 && (
+                          {day.unmatched.length > 0 && (
                             <tbody className="daily-table__unmatched-group">
-                              {group.unmatchedRecords.map((record) => (
-                                <tr
-                                  className="daily-table__record-row"
-                                  key={`unmatched-${record.id}`}
-                                >
-                                  <td className="daily-table__time">
-                                    <span className="daily-table__time-range">
-                                      {formatRecordTimeRange(
-                                        record.startTime,
-                                        record.endTime,
-                                      )}
-                                    </span>
-                                    <span className="daily-table__duration daily-table__duration--record">
-                                    {formatDuration(record.durationMinutes)}
-                                    </span>
-                                  </td>
-                                  <td className="daily-table__content">
-                                    <p className="daily-table__activity">
-                                      {record.activity}
-                                    </p>
-                                    <p
-                                      className={`daily-table__detail${
-                                        record.detail.trim()
-                                          ? ''
-                                          : ' is-empty'
-                                      }`}
-                                    >
-                                      {recordDetail(record)}
-                                    </p>
-                                  </td>
-                                </tr>
+                              {day.unmatched.map((record) => (
+                                <RecordRow record={record} key={`unmatched-${record.id}`} />
                               ))}
                             </tbody>
                           )}

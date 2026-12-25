@@ -1,9 +1,4 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type {
   Dispatch,
   FormEvent,
@@ -14,166 +9,106 @@ import type {
 import { createPortal } from 'react-dom';
 import { createId } from '../lib/storage';
 import type { Habit } from '../types';
+import { Button } from './Button';
+import { useDialogFocus } from './useDialogFocus';
 
-const LONG_PRESS_MS = 500;
-const LONG_PRESS_MOVE_TOLERANCE = 10;
-
-function cleanHabitName(value: string): string {
-  return value.trim().replace(/\s+/g, ' ');
-}
-
-function habitNameKey(value: string): string {
-  return cleanHabitName(value).toLocaleLowerCase('zh-CN');
-}
+const cleanName = (value: string) => value.trim().replace(/\s+/g, ' ');
+const nameKey = (value: string) => cleanName(value).toLocaleLowerCase('zh-CN');
 
 export interface HabitTemplateLabels {
   addAction: string;
   addTitle: string;
+  pickerLabel?: string;
   addSheetTitle: string;
   editSheetTitle: string;
   deleteSheetTitle: string;
   deleteCopy: (name: string) => string;
 }
 
-interface HabitPickButtonProps {
-  habit: Habit;
-  selected: boolean;
-  onSelect: () => void;
-  onManage: (trigger: HTMLButtonElement) => void;
-}
+type SheetState = { type: 'add' } | { type: 'manage'; habitId: string };
+type SheetView = 'add' | 'manage' | 'edit' | 'delete';
 
-function HabitPickButton({
+function PickButton({
   habit,
   selected,
   onSelect,
   onManage,
-}: HabitPickButtonProps) {
+}: {
+  habit: Habit;
+  selected: boolean;
+  onSelect: () => void;
+  onManage: (trigger: HTMLButtonElement) => void;
+}) {
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const pressTimer = useRef<number | null>(null);
-  const pressOrigin = useRef({ x: 0, y: 0 });
-  const suppressClick = useRef(false);
-  const keyboardActivation = useRef(false);
-  const keyboardPress = useRef(false);
+  const timer = useRef<number | null>(null);
+  const origin = useRef({ x: 0, y: 0 });
+  const suppress = useRef(false);
+  const keyboard = useRef(false);
 
-  function clearPressTimer() {
-    if (pressTimer.current !== null) {
-      window.clearTimeout(pressTimer.current);
-      pressTimer.current = null;
-    }
+  function clearTimer() {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
   }
 
-  function openManagement(suppressActivation: boolean) {
+  function manage(holdClick: boolean) {
     if (!buttonRef.current) return;
-    if (suppressActivation) {
-      suppressClick.current = true;
-      let released = false;
-      const release = (event?: Event) => {
-        if (
-          event instanceof KeyboardEvent &&
-          event.key !== ' ' &&
-          event.key !== 'Enter'
-        ) {
-          return;
-        }
-        if (released) return;
-        released = true;
-        window.removeEventListener('pointerup', release, true);
-        window.removeEventListener('pointercancel', release, true);
-        window.removeEventListener('keyup', release, true);
+    if (holdClick) {
+      suppress.current = true;
+      const controller = new AbortController();
+      const release = () => {
+        controller.abort();
         window.setTimeout(() => {
-          suppressClick.current = false;
+          suppress.current = false;
         }, 0);
       };
-      window.addEventListener('pointerup', release, {
-        capture: true,
-        once: true,
-      });
-      window.addEventListener('pointercancel', release, {
-        capture: true,
-        once: true,
-      });
-      window.addEventListener('keyup', release, {
-        capture: true,
-        once: true,
-      });
+      ['pointerup', 'pointercancel'].forEach((type) =>
+        window.addEventListener(type, release, {
+          capture: true,
+          once: true,
+          signal: controller.signal,
+        }));
     }
     onManage(buttonRef.current);
   }
 
-  function startPress(x: number, y: number) {
-    clearPressTimer();
-    pressOrigin.current = { x, y };
-    pressTimer.current = window.setTimeout(() => {
-      pressTimer.current = null;
-      openManagement(true);
-    }, LONG_PRESS_MS);
+  function start(x: number, y: number) {
+    clearTimer();
+    origin.current = { x, y };
+    timer.current = window.setTimeout(() => {
+      timer.current = null;
+      manage(true);
+    }, 500);
   }
 
-  useEffect(() => {
-    return clearPressTimer;
-  }, []);
+  useEffect(() => clearTimer, []);
 
-  function handlePointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
+  function down(event: ReactPointerEvent<HTMLButtonElement>) {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
-    suppressClick.current = false;
-    keyboardActivation.current = false;
-    startPress(event.clientX, event.clientY);
+    suppress.current = keyboard.current = false;
+    start(event.clientX, event.clientY);
   }
 
-  function handlePointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
-    if (pressTimer.current === null) return;
-    const distance = Math.hypot(
-      event.clientX - pressOrigin.current.x,
-      event.clientY - pressOrigin.current.y,
-    );
-    if (distance > LONG_PRESS_MOVE_TOLERANCE) {
-      clearPressTimer();
-    }
-  }
-
-  function handlePointerEnd() {
-    clearPressTimer();
-  }
-
-  function handlePointerCancel() {
-    clearPressTimer();
-    suppressClick.current = false;
-  }
-
-  function handleKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
+  function keyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
     if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
       event.preventDefault();
-      openManagement(false);
-      return;
+      manage(false);
+    } else if (event.key === ' ' || event.key === 'Enter') {
+      event.preventDefault();
+      if (!event.repeat && timer.current === null) {
+        keyboard.current = true;
+        start(0, 0);
+      }
     }
-
-    if (event.key !== ' ' && event.key !== 'Enter') return;
-    event.preventDefault();
-    if (event.repeat || pressTimer.current !== null) return;
-
-    keyboardActivation.current = true;
-    keyboardPress.current = true;
-    startPress(0, 0);
   }
 
-  function handleKeyUp(event: ReactKeyboardEvent<HTMLButtonElement>) {
-    if (
-      (event.key !== ' ' && event.key !== 'Enter') ||
-      !keyboardPress.current
-    ) {
-      return;
-    }
-
+  function keyUp(event: ReactKeyboardEvent<HTMLButtonElement>) {
+    if ((event.key !== ' ' && event.key !== 'Enter') || !keyboard.current) return;
     event.preventDefault();
-    keyboardPress.current = false;
-    const wasPending = pressTimer.current !== null;
-    clearPressTimer();
-    if (wasPending) {
-      onSelect();
-    }
+    const pending = timer.current !== null;
+    clearTimer();
+    if (pending) onSelect();
     window.setTimeout(() => {
-      keyboardActivation.current = false;
-      suppressClick.current = false;
+      keyboard.current = suppress.current = false;
     }, 0);
   }
 
@@ -184,25 +119,34 @@ function HabitPickButton({
       type="button"
       aria-pressed={selected}
       title="长按可编辑或删除"
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerEnd}
-      onPointerLeave={handlePointerEnd}
-      onPointerCancel={handlePointerCancel}
-      onKeyDown={handleKeyDown}
-      onKeyUp={handleKeyUp}
+      onPointerDown={down}
+      onPointerMove={(event) =>
+        timer.current !== null &&
+        Math.hypot(
+          event.clientX - origin.current.x,
+          event.clientY - origin.current.y,
+        ) > 10 &&
+        clearTimer()
+      }
+      onPointerUp={clearTimer}
+      onPointerLeave={clearTimer}
+      onPointerCancel={() => {
+        clearTimer();
+        suppress.current = false;
+      }}
+      onKeyDown={keyDown}
+      onKeyUp={keyUp}
       onContextMenu={(event) => {
         event.preventDefault();
-        openManagement(false);
+        manage(false);
       }}
       onClick={(event) => {
-        if (suppressClick.current || keyboardActivation.current) {
+        if (suppress.current || keyboard.current) {
           event.preventDefault();
-          suppressClick.current = false;
-          keyboardActivation.current = false;
-          return;
+          suppress.current = keyboard.current = false;
+        } else {
+          onSelect();
         }
-        onSelect();
       }}
     >
       {habit.name}
@@ -210,21 +154,7 @@ function HabitPickButton({
   );
 }
 
-type HabitSheetState =
-  | { type: 'add' }
-  | { type: 'manage'; habitId: string };
-
-interface HabitSheetProps {
-  state: HabitSheetState;
-  habits: Habit[];
-  labels: HabitTemplateLabels;
-  onAdd: (name: string, detail: string) => void;
-  onUpdate: (habitId: string, name: string, detail: string) => void;
-  onDelete: (habitId: string) => void;
-  onClose: () => void;
-}
-
-function HabitSheet({
+function Sheet({
   state,
   habits,
   labels,
@@ -232,136 +162,79 @@ function HabitSheet({
   onUpdate,
   onDelete,
   onClose,
-}: HabitSheetProps) {
-  const sheetTitleId = useId();
-  const nameInputId = useId();
-  const detailInputId = useId();
-  const errorId = useId();
+}: {
+  state: SheetState;
+  habits: Habit[];
+  labels: HabitTemplateLabels;
+  onAdd: (name: string, detail: string) => void;
+  onUpdate: (id: string, name: string, detail: string) => void;
+  onDelete: (id: string) => void;
+  onClose: () => void;
+}) {
+  const ids = [useId(), useId(), useId(), useId()];
   const panelRef = useRef<HTMLElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const editButtonRef = useRef<HTMLButtonElement>(null);
-  const safeButtonRef = useRef<HTMLButtonElement>(null);
-  const habit =
-    state.type === 'manage'
-      ? habits.find((item) => item.id === state.habitId)
-      : undefined;
-  const [view, setView] = useState<'add' | 'manage' | 'edit' | 'delete'>(
+  const nameRef = useRef<HTMLInputElement>(null);
+  const editRef = useRef<HTMLButtonElement>(null);
+  const safeRef = useRef<HTMLButtonElement>(null);
+  const habit = state.type === 'manage'
+    ? habits.find((item) => item.id === state.habitId)
+    : undefined;
+  const [view, setView] = useState<SheetView>(
     state.type === 'add' ? 'add' : 'manage',
   );
   const [name, setName] = useState(habit?.name ?? '');
-  const [habitDetail, setHabitDetail] = useState(
-    habit?.detail ?? '',
-  );
+  const [detail, setDetail] = useState(habit?.detail ?? '');
   const [error, setError] = useState('');
 
   useEffect(() => {
-    const appRoot = document.getElementById('root');
-    if (!appRoot) return;
-    appRoot.inert = true;
-    return () => {
-      appRoot.inert = false;
-    };
-  }, []);
-
-  useEffect(() => {
     if (view === 'add' || view === 'edit') {
-      inputRef.current?.focus();
-      if (view === 'edit') inputRef.current?.select();
-      return;
+      nameRef.current?.focus();
+      if (view === 'edit') nameRef.current?.select();
+    } else {
+      (view === 'manage' ? editRef : safeRef).current?.focus();
     }
-    if (view === 'manage') {
-      editButtonRef.current?.focus();
-      return;
-    }
-    safeButtonRef.current?.focus();
   }, [view]);
-
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-      if (event.key !== 'Tab' || !panelRef.current) return;
-
-      const focusable = [...panelRef.current.querySelectorAll<HTMLElement>(
-        'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
-      )];
-      if (focusable.length === 0) return;
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      } else if (!panelRef.current.contains(document.activeElement)) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  useDialogFocus(panelRef, nameRef, onClose);
 
   if (state.type === 'manage' && !habit) return null;
+  const isForm = view === 'add' || view === 'edit';
+  const title = view === 'add'
+    ? labels.addSheetTitle
+    : view === 'edit'
+      ? labels.editSheetTitle
+      : view === 'delete'
+        ? labels.deleteSheetTitle
+        : habit?.name;
 
-  const isFormView = view === 'add' || view === 'edit';
-  const title =
-    view === 'add'
-      ? labels.addSheetTitle
-      : view === 'edit'
-        ? labels.editSheetTitle
-        : view === 'delete'
-          ? labels.deleteSheetTitle
-          : habit?.name;
-
-  function submitDetails(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent) {
     event.preventDefault();
-    const cleaned = cleanHabitName(name);
-    if (!cleaned) {
+    const value = cleanName(name);
+    if (!value) {
       setError('名称不能为空');
       return;
     }
-
-    const duplicate = habits.some(
-      (item) =>
-        item.id !== (view === 'edit' ? habit?.id : undefined) &&
-        habitNameKey(item.name) === habitNameKey(cleaned),
-    );
-    if (duplicate) {
+    if (habits.some((item) =>
+      item.id !== habit?.id && nameKey(item.name) === nameKey(value))) {
       setError('已有同名事项');
       return;
     }
-
-    if (view === 'add') {
-      onAdd(cleaned, habitDetail.trim());
-    } else if (habit) {
-      onUpdate(habit.id, cleaned, habitDetail.trim());
-    }
+    if (view === 'add') onAdd(value, detail.trim());
+    else if (habit) onUpdate(habit.id, value, detail.trim());
     onClose();
   }
 
   return createPortal(
     <div className="habit-sheet-layer">
-      <div
-        className="habit-sheet-backdrop"
-        aria-hidden="true"
-        onClick={onClose}
-      />
+      <div className="habit-sheet-backdrop" aria-hidden="true" onClick={onClose} />
       <section
         ref={panelRef}
         className="habit-sheet"
         role="dialog"
         aria-modal="true"
-        aria-labelledby={sheetTitleId}
+        aria-labelledby={ids[0]}
       >
         <div className="habit-sheet__header">
-          <h2 id={sheetTitleId}>{title}</h2>
+          <h2 id={ids[0]}>{title}</h2>
           <button
             className="habit-sheet__close"
             type="button"
@@ -371,15 +244,13 @@ function HabitSheet({
             <span aria-hidden="true">×</span>
           </button>
         </div>
-
-        {isFormView && (
-          <form className="habit-sheet__form" onSubmit={submitDetails} noValidate>
+        {isForm && (
+          <form className="habit-sheet__form" onSubmit={submit} noValidate>
             <div className="field">
-              <label htmlFor={nameInputId}>名称</label>
+              <label htmlFor={ids[1]}>名称</label>
               <input
-                id={nameInputId}
-                ref={inputRef}
-                type="text"
+                id={ids[1]}
+                ref={nameRef}
                 value={name}
                 maxLength={80}
                 placeholder="例如：写周报、阅读、锻炼"
@@ -388,108 +259,77 @@ function HabitSheet({
                   setName(event.target.value);
                   setError('');
                 }}
-                aria-invalid={error !== ''}
-                aria-describedby={error ? errorId : undefined}
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? ids[3] : undefined}
               />
-              {error && (
-                <p id={errorId} className="form-error" role="alert">
-                  {error}
-                </p>
-              )}
+              {error && <p id={ids[3]} className="form-error" role="alert">{error}</p>}
             </div>
             <div className="field">
-              <label htmlFor={detailInputId}>具体做法</label>
+              <label htmlFor={ids[2]}>具体做法</label>
               <textarea
-                id={detailInputId}
+                id={ids[2]}
                 className="habit-sheet__detail"
-                value={habitDetail}
+                value={detail}
                 rows={3}
-                onChange={(event) =>
-                  setHabitDetail(event.target.value)
-                }
+                onChange={(event) => setDetail(event.target.value)}
               />
             </div>
             <div className="habit-sheet__actions">
-              <button
-                className="button button--primary"
-                type="submit"
-              >
+              <Button tone="primary" type="submit">
                 {view === 'add' ? '添加' : '保存'}
-              </button>
-              <button
-                className="button button--ghost"
-                type="button"
-                onClick={() => {
-                  if (view === 'edit') {
-                    setView('manage');
-                    setError('');
-                  } else {
-                    onClose();
-                  }
-                }}
+              </Button>
+              <Button
+                tone="ghost"
+                onClick={() => view === 'edit' ? setView('manage') : onClose()}
               >
                 取消
-              </button>
+              </Button>
             </div>
           </form>
         )}
-
         {view === 'manage' && habit && (
           <div className="habit-sheet__actions">
-            <button
-              ref={editButtonRef}
-              className="button button--primary"
-              type="button"
+            <Button
+              ref={editRef}
+              tone="primary"
               onClick={() => {
                 setName(habit.name);
-                setHabitDetail(habit.detail ?? '');
+                setDetail(habit.detail);
                 setError('');
                 setView('edit');
               }}
             >
               编辑
-            </button>
-            <button
-              className="button button--danger"
-              type="button"
-              onClick={() => setView('delete')}
-            >
+            </Button>
+            <Button tone="danger" onClick={() => setView('delete')}>
               删除
-            </button>
-            <button
-              className="button button--ghost"
-              type="button"
-              onClick={onClose}
-            >
+            </Button>
+            <Button tone="ghost" onClick={onClose}>
               取消
-            </button>
+            </Button>
           </div>
         )}
-
         {view === 'delete' && habit && (
           <>
-            <p className="habit-sheet__copy">
-              {labels.deleteCopy(habit.name)}
-            </p>
+            <p className="habit-sheet__copy">{labels.deleteCopy(habit.name)}</p>
             <div className="habit-sheet__actions">
-              <button
-                className="button button--danger habit-sheet__danger-confirm"
-                type="button"
+              <Button
+                tone="danger"
+                className="habit-sheet__danger-confirm"
                 onClick={() => {
                   onDelete(habit.id);
                   onClose();
                 }}
               >
                 确认删除
-              </button>
-              <button
-                ref={safeButtonRef}
-                className="button button--ghost"
-                type="button"
+              </Button>
+              <Button
+                ref={safeRef}
+                tone="ghost"
                 onClick={() => setView('manage')}
               >
                 取消
-              </button>
+              </Button>
             </div>
           </>
         )}
@@ -499,113 +339,80 @@ function HabitSheet({
   );
 }
 
-interface HabitTemplatePickerProps {
-  items: Habit[];
-  setItems: Dispatch<SetStateAction<Habit[]>>;
-  selectedValue: string;
-  onApply: (habit: Habit) => void;
-  labels: HabitTemplateLabels;
-}
-
-export default function HabitTemplatePicker({
+export function useHabitTemplatePicker({
   items,
   setItems,
   selectedValue,
   onApply,
   labels,
-}: HabitTemplatePickerProps) {
-  const [sheet, setSheet] = useState<HabitSheetState | null>(null);
-  const addButtonRef = useRef<HTMLButtonElement>(null);
-  const sheetTriggerRef = useRef<HTMLButtonElement | null>(null);
+}: {
+  items: Habit[];
+  setItems: Dispatch<SetStateAction<Habit[]>>;
+  selectedValue: string;
+  onApply: (habit: Habit) => void;
+  labels: HabitTemplateLabels;
+}) {
+  const [sheet, setSheet] = useState<SheetState | null>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
 
-  function openSheet(
-    state: HabitSheetState,
-    trigger: HTMLButtonElement,
-  ) {
-    sheetTriggerRef.current = trigger;
+  function open(state: SheetState, target: HTMLButtonElement) {
+    trigger.current = target;
     setSheet(state);
   }
 
-  function closeSheet() {
-    const trigger = sheetTriggerRef.current;
-    sheetTriggerRef.current = null;
+  function close() {
+    const target = trigger.current;
+    trigger.current = null;
     setSheet(null);
-    window.setTimeout(() => {
-      if (trigger?.isConnected) {
-        trigger.focus();
-      } else {
-        addButtonRef.current?.focus();
-      }
-    }, 0);
+    window.setTimeout(() => (target?.isConnected ? target : addRef.current)?.focus());
   }
 
-  function addItem(name: string, detail: string) {
-    const item: Habit = {
-      id: createId(),
-      name,
-      detail,
-      createdAt: new Date().toISOString(),
-    };
-    setItems((current) => [...current, item]);
-  }
-
-  function updateItem(
-    habitId: string,
-    name: string,
-    detail: string,
-  ) {
-    setItems((current) =>
-      current.map((item) =>
-        item.id === habitId ? { ...item, name, detail } : item,
-      ),
-    );
-  }
-
-  function deleteItem(habitId: string) {
-    setItems((current) =>
-      current.filter((item) => item.id !== habitId),
-    );
-  }
-
-  return (
-    <>
-      <div className="habit-picks" aria-label={labels.addTitle}>
+  return {
+    controls: (
+      <div className="habit-picks" aria-label={labels.pickerLabel ?? labels.addTitle}>
         {items.map((habit) => (
-          <HabitPickButton
+          <PickButton
             key={habit.id}
             habit={habit}
             selected={selectedValue === habit.name}
             onSelect={() => onApply(habit)}
-            onManage={(trigger) =>
-              openSheet({ type: 'manage', habitId: habit.id }, trigger)
-            }
+            onManage={(target) => open({ type: 'manage', habitId: habit.id }, target)}
           />
         ))}
         <button
-          ref={addButtonRef}
+          ref={addRef}
           className="habit-add"
           type="button"
           aria-label={labels.addAction}
           title={labels.addTitle}
-          onClick={(event) =>
-            openSheet({ type: 'add' }, event.currentTarget)
-          }
+          onClick={(event) => open({ type: 'add' }, event.currentTarget)}
         >
           <span aria-hidden="true">+</span>
         </button>
       </div>
+    ),
+    sheet: sheet ? (
+      <Sheet
+        state={sheet}
+        habits={items}
+        labels={labels}
+        onAdd={(name, detail) => setItems((current) => [
+          ...current,
+          { id: createId(), name, detail, createdAt: new Date().toISOString() },
+        ])}
+        onUpdate={(id, name, detail) => setItems((current) =>
+          current.map((item) => item.id === id ? { ...item, name, detail } : item))}
+        onDelete={(id) => setItems((current) => current.filter((item) => item.id !== id))}
+        onClose={close}
+      />
+    ) : null,
+  };
+}
 
-      {sheet && (
-        <HabitSheet
-          state={sheet}
-          habits={items}
-          labels={labels}
-          onAdd={addItem}
-          onUpdate={updateItem}
-          onDelete={deleteItem}
-          onClose={closeSheet}
-        />
-      )}
-    </>
-  );
+export default function HabitTemplatePicker(
+  props: Parameters<typeof useHabitTemplatePicker>[0],
+) {
+  const picker = useHabitTemplatePicker(props);
+  return <>{picker.controls}{picker.sheet}</>;
 }
