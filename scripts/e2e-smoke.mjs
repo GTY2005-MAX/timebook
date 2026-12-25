@@ -3556,6 +3556,58 @@ async function run() {
       "Boolean(document.querySelector('.habit-sheet[aria-label=\"编辑计划事项\"]'))",
       '点击计划事项后未打开编辑弹层',
     );
+    const summaryEditorLayout = await evaluate(`(() => {
+      const sheet = document.querySelector('.habit-sheet');
+      const dateInput = sheet.querySelector('input[type="date"]');
+      const times = [...sheet.querySelectorAll('.summary-edit-times input[type="time"]')];
+      const timerTime = document.querySelector('.timer-page #start-time');
+      const sheetBox = sheet.getBoundingClientRect();
+      const dateBox = dateInput.getBoundingClientRect();
+      const style = (element) => {
+        const value = getComputedStyle(element);
+        return {
+          family: value.fontFamily,
+          size: value.fontSize,
+          weight: value.fontWeight,
+          stretch: value.fontStretch,
+          numeric: value.fontVariantNumeric,
+          spacing: value.letterSpacing,
+          lineHeight: value.lineHeight,
+          textAlign: value.textAlign,
+          display: value.display,
+          alignItems: value.alignItems,
+          justifyContent: value.justifyContent,
+        };
+      };
+      return {
+        sheetFocused: document.activeElement === sheet,
+        dateFocused: document.activeElement === dateInput,
+        dateContained:
+          dateBox.left >= sheetBox.left &&
+          dateBox.right <= sheetBox.right &&
+          dateInput.scrollWidth <= dateInput.clientWidth &&
+          sheet.scrollWidth <= sheet.clientWidth,
+        timeStyles: times.map(style),
+        timerTimeStyle: style(timerTime),
+      };
+    })()`);
+    check(
+      summaryEditorLayout.sheetFocused &&
+        !summaryEditorLayout.dateFocused &&
+        summaryEditorLayout.dateContained,
+      '总结点击后只打开编辑弹层，不自动聚焦日期或撑出弹层横向边界',
+    );
+    check(
+      summaryEditorLayout.timeStyles.length === 2 &&
+        summaryEditorLayout.timeStyles.every((style) =>
+          JSON.stringify(style) === JSON.stringify(summaryEditorLayout.timerTimeStyle)) &&
+        summaryEditorLayout.timeStyles.every((style) =>
+          style.textAlign === 'center' &&
+          style.display === 'flex' &&
+          style.alignItems === 'center' &&
+          style.justifyContent === 'center'),
+      '总结编辑时间沿用事项时间字体字号并在输入框内居中',
+    );
     await fillSummaryEditor({
       date: '2026-12-27',
       startTime: '08:15',

@@ -105,7 +105,6 @@ function SummaryEditDialog({
 }) {
   const id = useId();
   const panelRef = useRef<HTMLElement>(null);
-  const dateRef = useRef<HTMLInputElement>(null);
   const deleteRef = useRef<HTMLButtonElement>(null);
   const [confirming, setConfirming] = useState(false);
   const [date, setDate] = useState(target.date === 'invalid' ? '' : target.date);
@@ -120,7 +119,7 @@ function SummaryEditDialog({
   const [detail, setDetail] = useState(source.detail);
   const [error, setError] = useState('');
   const title = target.kind === 'plan' ? '编辑计划事项' : '编辑记录事项';
-  useDialogFocus(panelRef, dateRef, onClose, !confirming);
+  useDialogFocus(panelRef, panelRef, onClose, !confirming);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -159,6 +158,7 @@ function SummaryEditDialog({
         aria-modal="true"
         aria-label={title}
         aria-hidden={confirming || undefined}
+        tabIndex={-1}
       >
         <div className="habit-sheet__header">
           <h2>{title}</h2>
@@ -175,8 +175,8 @@ function SummaryEditDialog({
           <div className="field">
             <label htmlFor={`${id}-date`}>日期</label>
             <input
-              ref={dateRef}
               id={`${id}-date`}
+              className="summary-edit-date"
               type="date"
               value={date}
               aria-invalid={Boolean(error)}
