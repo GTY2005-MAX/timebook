@@ -90,7 +90,7 @@ export default function App() {
                 }
                 to="/summary"
               >
-                每日总结
+                总结
               </NavLink>
           </div>
         </nav>
