@@ -2370,6 +2370,111 @@ async function run() {
       '计划页默认当天、初始一行且常用事项与事项页独立',
     );
 
+    const compactPlanLayout = await evaluate(`(() => {
+      const row = document.querySelector('.plan-row');
+      const fields = row.querySelector('.plan-row__fields');
+      const start = fields.querySelectorAll('input[type="time"]')[0];
+      const end = fields.querySelectorAll('input[type="time"]')[1];
+      const activity = fields.querySelector('input[type="text"]');
+      const detail = row.querySelector('.plan-row__detail');
+      const remove = row.querySelector('.plan-row__delete');
+      const timerTime = document.querySelector('.timer-page #start-time');
+      const typography = (element) => {
+        const style = getComputedStyle(element);
+        return {
+          family: style.fontFamily,
+          size: Number.parseFloat(style.fontSize),
+          weight: style.fontWeight,
+          stretch: style.fontStretch,
+          numeric: style.fontVariantNumeric,
+          spacing: style.letterSpacing,
+          lineHeight: style.lineHeight,
+          textAlign: style.textAlign,
+          display: style.display,
+          alignItems: style.alignItems,
+          justifyContent: style.justifyContent,
+        };
+      };
+      const box = (element) => element.getBoundingClientRect();
+      const fieldsBox = box(fields);
+      const detailBox = box(detail);
+      const removeBox = box(remove);
+      const columns = getComputedStyle(fields)
+        .gridTemplateColumns.split(' ')
+        .map((value) => Number.parseFloat(value));
+      const startBox = box(start);
+      const endBox = box(end);
+      const activityBox = box(activity);
+      return {
+        columns,
+        gap: Number.parseFloat(getComputedStyle(fields).gap),
+        startWidth: startBox.width,
+        endWidth: endBox.width,
+        activityWidth: activityBox.width,
+        detailHeight: detailBox.height,
+        detailBelowFields: detailBox.top >= fieldsBox.bottom,
+        removeBelowDetail: removeBox.top >= detailBox.bottom,
+        noHorizontalOverflow:
+          row.scrollWidth <= row.clientWidth &&
+          fields.scrollWidth <= fields.clientWidth &&
+          startBox.left >= fieldsBox.left &&
+          startBox.right <= fieldsBox.right &&
+          endBox.left >= fieldsBox.left &&
+          endBox.right <= fieldsBox.right &&
+          activityBox.left >= fieldsBox.left &&
+          activityBox.right <= fieldsBox.right,
+        planTimeTypography: typography(start),
+        timerTimeTypography: typography(timerTime),
+      };
+    })()`);
+    const equalQuarterColumns =
+      compactPlanLayout.columns.length === 4 &&
+      Math.max(...compactPlanLayout.columns) -
+        Math.min(...compactPlanLayout.columns) <=
+        1;
+    const activityUsesHalfRow =
+      Math.abs(
+        compactPlanLayout.activityWidth -
+          compactPlanLayout.startWidth * 2 -
+          compactPlanLayout.gap,
+      ) <= 1.5 &&
+      Math.abs(
+        compactPlanLayout.startWidth - compactPlanLayout.endWidth,
+      ) <= 1;
+    const {
+      size: planTimeSize,
+    } = compactPlanLayout.planTimeTypography;
+    const {
+      size: timerTimeSize,
+    } = compactPlanLayout.timerTimeTypography;
+    const sharedTimeStyle = (typography) => ({
+      family: typography.family,
+      weight: typography.weight,
+      stretch: typography.stretch,
+      numeric: typography.numeric,
+      textAlign: typography.textAlign,
+      display: typography.display,
+      alignItems: typography.alignItems,
+      justifyContent: typography.justifyContent,
+    });
+    check(
+      equalQuarterColumns &&
+        activityUsesHalfRow &&
+        compactPlanLayout.detailHeight <= 42 &&
+        compactPlanLayout.detailBelowFields &&
+        compactPlanLayout.removeBelowDetail &&
+        compactPlanLayout.noHorizontalOverflow &&
+        planTimeSize >= 19 &&
+        planTimeSize <= timerTimeSize &&
+        JSON.stringify(
+          sharedTimeStyle(compactPlanLayout.planTimeTypography),
+        ) ===
+          JSON.stringify(
+            sharedTimeStyle(compactPlanLayout.timerTimeTypography),
+          ),
+      '320px 下计划行按 1:1:2 排列，具体做法收短且时间字体风格与计时页一致',
+    );
+
     await evaluate(
       "document.querySelector('.plan-page .habit-add').click()",
     );

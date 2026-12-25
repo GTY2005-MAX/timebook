@@ -368,11 +368,12 @@ export default function PlanPage() {
                 key={row.id}
                 onFocus={() => setActiveRowId(row.id)}
               >
-                <div className="plan-row__times">
+                <div className="plan-row__fields">
                   <label className="sr-only" htmlFor={`${row.id}-start`}>
                     第 {index + 1} 行开始时间
                   </label>
                   <input
+                    className="plan-row__time"
                     id={`${row.id}-start`}
                     type="time"
                     step={60}
@@ -384,11 +385,11 @@ export default function PlanPage() {
                       })
                     }
                   />
-                  <span aria-hidden="true">-</span>
                   <label className="sr-only" htmlFor={`${row.id}-end`}>
                     第 {index + 1} 行结束时间
                   </label>
                   <input
+                    className="plan-row__time"
                     id={`${row.id}-end`}
                     type="time"
                     step={60}
@@ -400,12 +401,11 @@ export default function PlanPage() {
                       })
                     }
                   />
-                </div>
-                <div className="plan-row__content">
                   <label className="sr-only" htmlFor={`${row.id}-activity`}>
                     第 {index + 1} 行做了什么事情
                   </label>
                   <input
+                    className="plan-row__activity"
                     id={`${row.id}-activity`}
                     type="text"
                     value={row.activity}
@@ -417,22 +417,22 @@ export default function PlanPage() {
                       })
                     }
                   />
-                  <label className="sr-only" htmlFor={`${row.id}-detail`}>
-                    第 {index + 1} 行具体怎么做
-                  </label>
-                  <textarea
-                    id={`${row.id}-detail`}
-                    className="plan-row__detail"
-                    value={row.detail}
-                    rows={2}
-                    placeholder="具体怎么做"
-                    onChange={(event) =>
-                      updateRow(row.id, {
-                        detail: event.target.value,
-                      })
-                    }
-                  />
                 </div>
+                <label className="sr-only" htmlFor={`${row.id}-detail`}>
+                  第 {index + 1} 行具体怎么做
+                </label>
+                <textarea
+                  id={`${row.id}-detail`}
+                  className="plan-row__detail"
+                  value={row.detail}
+                  rows={1}
+                  placeholder="具体怎么做"
+                  onChange={(event) =>
+                    updateRow(row.id, {
+                      detail: event.target.value,
+                    })
+                  }
+                />
                 <button
                   className="button button--danger button--small plan-row__delete"
                   type="button"

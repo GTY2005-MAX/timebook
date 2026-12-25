@@ -1048,10 +1048,8 @@ select:disabled {
 
 .plan-row {
   display: grid;
-  grid-template-areas: "times content delete";
-  grid-template-columns: minmax(188px, 0.82fr) minmax(0, 1.7fr) auto;
-  align-items: start;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
   padding: 14px;
   transition: border-color 120ms ease, box-shadow 120ms ease;
 }
@@ -1061,44 +1059,35 @@ select:disabled {
   box-shadow: 0 0 0 2px var(--color-accent-soft);
 }
 
-.plan-row__times {
-  grid-area: times;
+.plan-row__fields {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.plan-row__times input {
-  padding-inline: 6px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.plan-row__times > span {
-  display: none;
-}
-
-.plan-row__content {
-  grid-area: content;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
   gap: 8px;
   min-width: 0;
 }
 
+.plan-row__fields .plan-row__time {
+  grid-column: span 1;
+  padding-inline: 4px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.plan-row__fields .plan-row__activity {
+  grid-column: span 2;
+}
+
 .plan-row__detail {
-  min-height: 46px;
-  max-height: 96px;
-  padding: 10px 12px;
+  min-height: 42px;
+  max-height: 82px;
+  padding: 8px 12px;
   line-height: 1.5;
   resize: vertical;
 }
 
 .plan-row__delete {
-  grid-area: delete;
+  justify-self: end;
   padding-inline: 9px;
 }
 
@@ -1534,25 +1523,21 @@ select:disabled {
   }
 
   .plan-row {
-    grid-template-areas:
-      "times"
-      "content"
-      "delete";
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-    padding: 12px;
+    gap: 7px;
+    padding: 10px;
   }
 
-  .plan-row__times {
-    gap: 8px;
+  .plan-row__fields {
+    gap: 4px;
   }
 
-  .plan-row__content {
-    grid-template-columns: minmax(0, 1fr);
+  .plan-row__fields .plan-row__time {
+    padding-inline: 0;
   }
 
-  .plan-row__delete {
-    justify-self: end;
+  .plan-row__detail {
+    min-height: 40px;
+    padding: 7px 10px;
   }
 
   .plan-save-bar .button {
@@ -1580,7 +1565,8 @@ select:disabled {
     font-size: 16px;
   }
 
-  .time-grid input[type="time"] {
+  .time-grid input[type="time"],
+  .plan-row__fields input[type="time"] {
     position: relative;
     display: flex;
     align-items: center;
@@ -1595,12 +1581,14 @@ select:disabled {
     text-align: center;
   }
 
-  .time-grid input[type="time"]::-webkit-datetime-edit {
+  .time-grid input[type="time"]::-webkit-datetime-edit,
+  .plan-row__fields input[type="time"]::-webkit-datetime-edit {
     transform: scaleX(1.08);
     transform-origin: center;
   }
 
-  .time-grid input[type="time"]::-webkit-calendar-picker-indicator {
+  .time-grid input[type="time"]::-webkit-calendar-picker-indicator,
+  .plan-row__fields input[type="time"]::-webkit-calendar-picker-indicator {
     display: none;
   }
 
@@ -1772,6 +1760,17 @@ select:disabled {
     text-align: center;
     transform: scaleX(1.08);
     transform-origin: center;
+  }
+}
+
+@media (max-width: 340px) {
+  .plan-row__fields input[type="time"] {
+    font-size: 19px;
+  }
+
+  .plan-row__fields input[type="time"]::-webkit-datetime-edit,
+  .plan-row__fields input[type="time"]::-webkit-date-and-time-value {
+    transform: none;
   }
 }
 
