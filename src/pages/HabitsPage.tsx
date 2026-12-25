@@ -44,6 +44,7 @@ export default function HabitsPage() {
     const habit: Habit = {
       id: createId(),
       name: cleaned,
+      detail: '',
       createdAt: new Date().toISOString(),
     };
 

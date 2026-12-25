@@ -212,8 +212,8 @@ type HabitSheetState =
 interface HabitSheetProps {
   state: HabitSheetState;
   habits: Habit[];
-  onAdd: (name: string) => void;
-  onRename: (habitId: string, name: string) => void;
+  onAdd: (name: string, detail: string) => void;
+  onUpdate: (habitId: string, name: string, detail: string) => void;
   onDelete: (habitId: string) => void;
   onClose: () => void;
 }
@@ -222,12 +222,13 @@ function HabitSheet({
   state,
   habits,
   onAdd,
-  onRename,
+  onUpdate,
   onDelete,
   onClose,
 }: HabitSheetProps) {
   const sheetTitleId = useId();
   const nameInputId = useId();
+  const detailInputId = useId();
   const errorId = useId();
   const panelRef = useRef<HTMLElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -241,6 +242,9 @@ function HabitSheet({
     state.type === 'add' ? 'add' : 'manage',
   );
   const [name, setName] = useState(habit?.name ?? '');
+  const [habitDetail, setHabitDetail] = useState(
+    habit?.detail ?? '',
+  );
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -275,7 +279,7 @@ function HabitSheet({
       if (event.key !== 'Tab' || !panelRef.current) return;
 
       const focusable = [...panelRef.current.querySelectorAll<HTMLElement>(
-        'button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])',
+        'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
       )];
       if (focusable.length === 0) return;
 
@@ -328,9 +332,9 @@ function HabitSheet({
     }
 
     if (view === 'add') {
-      onAdd(cleaned);
+      onAdd(cleaned, habitDetail.trim());
     } else if (habit) {
-      onRename(habit.id, cleaned);
+      onUpdate(habit.id, cleaned, habitDetail.trim());
     }
     onClose();
   }
@@ -386,6 +390,18 @@ function HabitSheet({
                 </p>
               )}
             </div>
+            <div className="field">
+              <label htmlFor={detailInputId}>具体做法</label>
+              <textarea
+                id={detailInputId}
+                className="habit-sheet__detail"
+                value={habitDetail}
+                rows={3}
+                onChange={(event) =>
+                  setHabitDetail(event.target.value)
+                }
+              />
+            </div>
             <div className="habit-sheet__actions">
               <button
                 className="button button--primary"
@@ -419,6 +435,7 @@ function HabitSheet({
               type="button"
               onClick={() => {
                 setName(habit.name);
+                setHabitDetail(habit.detail ?? '');
                 setError('');
                 setView('edit');
               }}
@@ -517,8 +534,9 @@ export default function TimerPage() {
     field.style.height = `${Math.min(field.scrollHeight, 120)}px`;
   }, [activity]);
 
-  function selectHabit(name: string) {
-    setActivity(name);
+  function selectHabit(habit: Habit) {
+    setActivity(habit.name);
+    setDetail(habit.detail ?? '');
     setFormError('');
 
     if (typeof navigator.vibrate === 'function') {
@@ -547,19 +565,26 @@ export default function TimerPage() {
     }, 0);
   }
 
-  function addHabit(name: string) {
+  function addHabit(name: string, detail: string) {
     const habit: Habit = {
       id: createId(),
       name,
+      detail,
       createdAt: new Date().toISOString(),
     };
     setHabits((current) => [...current, habit]);
   }
 
-  function renameHabit(habitId: string, name: string) {
+  function updateHabit(
+    habitId: string,
+    name: string,
+    detail: string,
+  ) {
     setHabits((current) =>
       current.map((habit) =>
-        habit.id === habitId ? { ...habit, name } : habit,
+        habit.id === habitId
+          ? { ...habit, name, detail }
+          : habit,
       ),
     );
   }
@@ -731,7 +756,7 @@ export default function TimerPage() {
                 key={habit.id}
                 habit={habit}
                 selected={activity === habit.name}
-                onSelect={() => selectHabit(habit.name)}
+                onSelect={() => selectHabit(habit)}
                 onManage={(trigger) =>
                   openHabitSheet({ type: 'manage', habitId: habit.id }, trigger)
                 }
@@ -808,7 +833,7 @@ export default function TimerPage() {
           state={habitSheet}
           habits={habits}
           onAdd={addHabit}
-          onRename={renameHabit}
+          onUpdate={updateHabit}
           onDelete={deleteHabit}
           onClose={closeHabitSheet}
         />

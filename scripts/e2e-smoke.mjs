@@ -643,6 +643,11 @@ async function run() {
       activitySetter.call(activity, '正在填写的事项');
       activity.dispatchEvent(new Event('input', { bubbles: true }));
       activity.dispatchEvent(new Event('change', { bubbles: true }));
+      const detail = document.querySelector('#detail');
+      const detailSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+      detailSetter.call(detail, '正在填写的具体做法');
+      detail.dispatchEvent(new Event('input', { bubbles: true }));
+      detail.dispatchEvent(new Event('change', { bubbles: true }));
       location.hash = '#/habits';
     })()`);
     await waitFor(
@@ -677,6 +682,8 @@ async function run() {
         modal: sheet?.getAttribute('aria-modal'),
         title: sheet?.querySelector('h2')?.textContent?.trim(),
         inputFocused: document.activeElement === input,
+        detailLabel: sheet?.querySelector('textarea')?.labels?.[0]?.textContent?.trim(),
+        detailTag: sheet?.querySelector('textarea')?.tagName,
         rootInert: document.querySelector('#root')?.inert === true,
         anchoredBottom: Boolean(bounds) && Math.abs(bounds.bottom - window.innerHeight) <= 1,
       };
@@ -686,6 +693,8 @@ async function run() {
         addSheet.modal === 'true' &&
         addSheet.title === '添加常做事项' &&
         addSheet.inputFocused &&
+        addSheet.detailLabel === '具体做法' &&
+        addSheet.detailTag === 'TEXTAREA' &&
         addSheet.rootInert &&
         addSheet.anchoredBottom,
       '加号按钮打开可聚焦、锁定背景并贴底的添加常做事项弹层',
@@ -701,8 +710,21 @@ async function run() {
       })()`);
     }
 
-    async function submitHabitName(name) {
+    async function fillHabitDetail(detail) {
+      await evaluate(`(() => {
+        const input = document.querySelector('.habit-sheet textarea');
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+        setter.call(input, ${JSON.stringify(detail)});
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+    }
+
+    async function submitHabitName(name, detail) {
       await fillHabitName(name);
+      if (detail !== undefined) {
+        await fillHabitDetail(detail);
+      }
       await evaluate("document.querySelector('.habit-sheet form').requestSubmit()");
       await delay(50);
     }
@@ -722,22 +744,26 @@ async function run() {
     );
     check(emptyHabitError === '名称不能为空', '空名称不会新增常做事项并显示校验错误');
 
-    await submitHabitName('写周报');
+    await submitHabitName('写周报', '  重点整理\n补充数据  ');
     await waitFor("!document.querySelector('.habit-sheet')", '新增后弹层未关闭');
     const afterFirstAdd = await evaluate(`({
       activity: document.querySelector('#activity')?.value,
+      detail: document.querySelector('#detail')?.value,
       focusedAdd: document.activeElement?.classList.contains('habit-add'),
       names: [...document.querySelectorAll('.habit-pick')].map((item) => item.textContent?.trim()),
+      stored: JSON.parse(localStorage.getItem('timebook.habits.v1') || '[]'),
     })`);
     check(
       afterFirstAdd.activity === '正在填写的事项' &&
+        afterFirstAdd.detail === '正在填写的具体做法' &&
         afterFirstAdd.names[0] === '写周报' &&
+        afterFirstAdd.stored[0]?.detail === '重点整理\n补充数据' &&
         afterFirstAdd.focusedAdd,
-      '新增第一项后不修改当前输入文字，并将焦点还给打开弹层的加号按钮',
+      '新增常做事项保存具体做法且不修改当前事项与做法输入',
     );
 
     await openAddHabitSheet();
-    await submitHabitName('阅读');
+    await submitHabitName('阅读', '');
     await waitFor("!document.querySelector('.habit-sheet')", '第二项新增后弹层未关闭');
     await openAddHabitSheet();
     await submitHabitName('  写周报  ');
@@ -761,6 +787,8 @@ async function run() {
         lastIsAdd: buttons.at(-1)?.classList.contains('habit-add'),
         addLabel: buttons.at(-1)?.getAttribute('aria-label'),
         activity: document.querySelector('#activity')?.value,
+        detail: document.querySelector('#detail')?.value,
+        storedDetails: JSON.parse(localStorage.getItem('timebook.habits.v1') || '[]').map((item) => item.detail),
       };
     })()`);
     check(
@@ -768,7 +796,10 @@ async function run() {
         JSON.stringify(['写周报', '阅读']) &&
         habitsAfterAdd.lastIsAdd &&
         habitsAfterAdd.addLabel === '添加常做事项' &&
-        habitsAfterAdd.activity === '正在填写的事项',
+        habitsAfterAdd.activity === '正在填写的事项' &&
+        habitsAfterAdd.detail === '正在填写的具体做法' &&
+        JSON.stringify(habitsAfterAdd.storedDetails) ===
+          JSON.stringify(['重点整理\n补充数据', '']),
       '新增事项按保存顺序显示，虚线加号按钮始终位于所有快捷按钮之后',
     );
 
@@ -826,6 +857,7 @@ async function run() {
         focusedEdit: document.activeElement?.textContent?.trim() === '编辑',
         pressed: button?.getAttribute('aria-pressed'),
         activity: document.querySelector('#activity')?.value,
+        detail: document.querySelector('#detail')?.value,
       };
     })()`);
     check(
@@ -834,8 +866,9 @@ async function run() {
           JSON.stringify(['编辑', '删除', '取消']) &&
         manageSheet.focusedEdit &&
         manageSheet.pressed === 'false' &&
-        manageSheet.activity === '正在填写的事项',
-      '触摸长按已有事项只打开编辑删除弹层，不会误选或修改当前输入',
+        manageSheet.activity === '正在填写的事项' &&
+        manageSheet.detail === '正在填写的具体做法',
+      '触摸长按已有事项只打开管理弹层，不会误选或修改事项与具体做法',
     );
 
     await evaluate(`[...document.querySelectorAll('.habit-sheet button')]
@@ -843,6 +876,14 @@ async function run() {
     await waitFor(
       "document.querySelector('.habit-sheet h2')?.textContent?.trim() === '编辑常做事项'",
       '未进入常做事项编辑状态',
+    );
+    const editPrefill = await evaluate(`({
+      name: document.querySelector('.habit-sheet input')?.value,
+      detail: document.querySelector('.habit-sheet textarea')?.value,
+    })`);
+    check(
+      editPrefill.name === '阅读' && editPrefill.detail === '',
+      '进入编辑后同时预填事项名称与具体做法',
     );
     await submitHabitName('   ');
     const editEmptyError = await evaluate(
@@ -857,6 +898,8 @@ async function run() {
     const editedHabits = await evaluate(`({
       names: [...document.querySelectorAll('.habit-pick')].map((node) => node.textContent?.trim()),
       activity: document.querySelector('#activity')?.value,
+      detail: document.querySelector('#detail')?.value,
+      stored: JSON.parse(localStorage.getItem('timebook.habits.v1') || '[]'),
     })`);
     check(
       editEmptyError === '名称不能为空' &&
@@ -866,17 +909,33 @@ async function run() {
     check(
       JSON.stringify(editedHabits.names) ===
         JSON.stringify(['写周报', '阅读资料']) &&
-        editedHabits.activity === '正在填写的事项',
-      '编辑常做事项名称后不修改当前事项输入文字',
+        editedHabits.activity === '正在填写的事项' &&
+        editedHabits.detail === '正在填写的具体做法' &&
+        editedHabits.stored[1]?.name === '阅读资料' &&
+        editedHabits.stored[1]?.detail === '',
+      '编辑常做事项名称后不修改当前事项与具体做法输入',
     );
 
     await longPressHabit('写周报', 'mouse');
-    await evaluate("document.querySelector('.habit-sheet__close').click()");
-    await waitFor("!document.querySelector('.habit-sheet')", '关闭管理弹层失败');
-    const mouseLongPress = await evaluate(
-      "document.activeElement?.textContent?.trim() === '写周报'",
+    await evaluate(`[...document.querySelectorAll('.habit-sheet button')]
+      .find((button) => button.textContent?.trim() === '编辑').click()`);
+    await waitFor(
+      "document.querySelector('.habit-sheet h2')?.textContent?.trim() === '编辑常做事项'",
+      '鼠标长按后未进入常做事项编辑状态',
     );
-    check(mouseLongPress, '鼠标长按同样可管理常做事项，关闭后焦点返回原按钮');
+    await submitHabitName('写周报', '  新的写法\n第二步  ');
+    await waitFor("!document.querySelector('.habit-sheet')", '鼠标长按编辑后弹层未关闭');
+    const mouseLongPress = await evaluate(`({
+      focused: document.activeElement?.textContent?.trim() === '写周报',
+      name: JSON.parse(localStorage.getItem('timebook.habits.v1') || '[]')[0]?.name,
+      detail: JSON.parse(localStorage.getItem('timebook.habits.v1') || '[]')[0]?.detail,
+    })`);
+    check(
+      mouseLongPress.focused &&
+        mouseLongPress.name === '写周报' &&
+        mouseLongPress.detail === '新的写法\n第二步',
+      '鼠标长按可同时编辑事项与具体做法，保存后焦点返回原按钮',
+    );
 
     await evaluate(`(() => {
       const button = [...document.querySelectorAll('.habit-pick')]
@@ -959,15 +1018,33 @@ async function run() {
       button.click();
       return new Promise((resolve) => setTimeout(() => resolve({
         value: document.querySelector('#activity')?.value,
+        detail: document.querySelector('#detail')?.value,
         pressed: button.getAttribute('aria-pressed'),
         hapticCalls: window.__hapticCalls,
       }), 50));
     })()`);
     check(
       quickPick.value === '写周报' &&
+        quickPick.detail === '新的写法\n第二步' &&
         quickPick.pressed === 'true' &&
         quickPick.hapticCalls.includes(10),
-      '点击常做事项按钮会填入输入框、标记选中并触发轻微震动',
+      '点击常做事项按钮会同时填入事项与具体做法、标记选中并触发轻微震动',
+    );
+    const emptyDetailPick = await evaluate(`(() => {
+      const button = [...document.querySelectorAll('.habit-pick')]
+        .find((item) => item.textContent?.trim() === '阅读资料');
+      button.click();
+      return new Promise((resolve) => setTimeout(() => resolve({
+        value: document.querySelector('#activity')?.value,
+        detail: document.querySelector('#detail')?.value,
+        pressed: button.getAttribute('aria-pressed'),
+      }), 50));
+    })()`);
+    check(
+      emptyDetailPick.value === '阅读资料' &&
+        emptyDetailPick.detail === '' &&
+        emptyDetailPick.pressed === 'true',
+      '点击未保存具体做法的常做事项会整体套用并清空当前做法',
     );
 
     const activityWrapping = await evaluate(`(() => {
@@ -1081,6 +1158,11 @@ async function run() {
       setter.call(activity, '写周报（临时补充）');
       activity.dispatchEvent(new Event('input', { bubbles: true }));
       activity.dispatchEvent(new Event('change', { bubbles: true }));
+      const detail = document.querySelector('#detail');
+      const detailSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+      detailSetter.call(detail, '删除前的当前具体做法');
+      detail.dispatchEvent(new Event('input', { bubbles: true }));
+      detail.dispatchEvent(new Event('change', { bubbles: true }));
     })()`);
     const dialogCountBeforeHabitDelete = dialogs.length;
     await longPressHabit('写周报');
@@ -1124,13 +1206,15 @@ async function run() {
       habits: JSON.parse(localStorage.getItem('timebook.habits.v1') || '[]').map((item) => item.name),
       records: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]'),
       activity: document.querySelector('#activity')?.value,
+      detail: document.querySelector('#detail')?.value,
       focusedClass: document.activeElement?.className,
     })`);
     check(
       !afterHabitDelete.habits.includes('写周报') &&
         afterHabitDelete.activity === '写周报（临时补充）' &&
+        afterHabitDelete.detail === '删除前的当前具体做法' &&
         String(afterHabitDelete.focusedClass).includes('habit-add'),
-      '确认删除后只移除常做事项，当前输入文字保留且焦点回到加号按钮',
+      '确认删除后只移除常做事项，当前事项与具体做法保留且焦点回到加号按钮',
     );
     check(
       afterHabitDelete.records[0]?.activity === '写周报（临时补充）',
@@ -1770,11 +1854,13 @@ async function run() {
       cards: document.querySelectorAll('.record-card').length,
       activity: document.querySelector('.record-card__activity')?.textContent?.trim(),
       habits: JSON.parse(localStorage.getItem('timebook.habits.v1') || '[]').map((item) => item.name),
+      habitDetails: JSON.parse(localStorage.getItem('timebook.habits.v1') || '[]').map((item) => item.detail),
     })`);
     check(
       persisted.cards === 1 &&
         persisted.activity === '写周报（临时补充）' &&
-        JSON.stringify(persisted.habits) === JSON.stringify(['阅读资料']),
+        JSON.stringify(persisted.habits) === JSON.stringify(['阅读资料']) &&
+        JSON.stringify(persisted.habitDetails) === JSON.stringify(['']),
       '刷新页面后记录与常做事项仍从 localStorage 恢复',
     );
 
@@ -2261,6 +2347,8 @@ async function run() {
         scrollTop: box.scrollTop,
         pickCount: pickButtons.length,
         lastIsAdd: pickButtons.at(-1)?.classList.contains('habit-add'),
+        storedDetails: JSON.parse(localStorage.getItem('timebook.habits.v1') || '[]')
+          .map((item) => item.detail),
         pageScrollLocked: document.documentElement.scrollHeight <= window.innerHeight &&
           document.body.scrollHeight <= window.innerHeight,
       };
@@ -2271,8 +2359,10 @@ async function run() {
         manyHabitsLayout.scrollTop > 0 &&
         manyHabitsLayout.pickCount === 25 &&
         manyHabitsLayout.lastIsAdd &&
+        manyHabitsLayout.storedDetails.length === 24 &&
+        manyHabitsLayout.storedDetails.every((detail) => detail === '') &&
         manyHabitsLayout.pageScrollLocked,
-      '大量常做事项时仅在计时页内部滚动，虚线加号仍排在全部快捷按钮之后',
+      '大量旧版常做事项自动补齐空具体做法，页面仅在计时页内部滚动',
     );
 
     await evaluate("location.hash = '#/records'");

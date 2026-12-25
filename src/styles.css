@@ -702,6 +702,12 @@ select:disabled {
   gap: var(--space-5);
 }
 
+.habit-sheet__detail {
+  min-height: 96px;
+  max-height: 160px;
+  resize: vertical;
+}
+
 .habit-sheet__copy {
   margin: 0 0 var(--space-5);
   color: var(--color-text-soft);

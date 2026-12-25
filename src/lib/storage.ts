@@ -22,14 +22,23 @@ function isTimeRecord(value: unknown): value is TimeRecord {
   );
 }
 
-function isHabit(value: unknown): value is Habit {
-  if (!isObject(value)) return false;
+function normalizeHabit(value: unknown): Habit | null {
+  if (!isObject(value)) return null;
 
-  return (
-    typeof value.id === 'string' &&
-    typeof value.name === 'string' &&
-    typeof value.createdAt === 'string'
-  );
+  if (
+    typeof value.id !== 'string' ||
+    typeof value.name !== 'string' ||
+    typeof value.createdAt !== 'string'
+  ) {
+    return null;
+  }
+
+  return {
+    id: value.id,
+    name: value.name,
+    detail: typeof value.detail === 'string' ? value.detail : '',
+    createdAt: value.createdAt,
+  };
 }
 
 function readCollection<T>(
@@ -66,7 +75,18 @@ export function writeRecords(records: TimeRecord[]): boolean {
 }
 
 export function readHabits(): Habit[] {
-  return readCollection(HABITS_KEY, isHabit);
+  try {
+    const raw = window.localStorage.getItem(HABITS_KEY);
+    if (!raw) return [];
+
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map(normalizeHabit)
+      .filter((habit): habit is Habit => habit !== null);
+  } catch {
+    return [];
+  }
 }
 
 export function writeHabits(habits: Habit[]): void {

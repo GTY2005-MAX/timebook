@@ -11,5 +11,6 @@ export interface TimeRecord {
 export interface Habit {
   id: string;
   name: string;
+  detail: string;
   createdAt: string;
 }
