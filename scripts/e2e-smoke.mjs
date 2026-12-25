@@ -2729,6 +2729,13 @@ async function run() {
       const recordDetail = firstRecord?.querySelector('.daily-table__detail');
       const planActivity = firstPlan?.querySelector('.daily-table__activity');
       const durations = [...document.querySelectorAll('.daily-table__duration')];
+      const firstTimeCell = firstPlan?.querySelector('.daily-table__time');
+      const firstTimeRange = firstPlan?.querySelector('.daily-table__time-range');
+      const firstDuration = firstPlan?.querySelector('.daily-table__duration');
+      const timeCellBounds = firstTimeCell?.getBoundingClientRect();
+      const timeRangeBounds = firstTimeRange?.getBoundingClientRect();
+      const durationBounds = firstDuration?.getBoundingClientRect();
+      const durationStyle = firstDuration ? getComputedStyle(firstDuration) : null;
       return {
         groups: groups.map((group) => ({
           plan: group.querySelector('.daily-table__plan-row .daily-table__activity')?.textContent?.trim(),
@@ -2751,9 +2758,29 @@ async function run() {
         recordDetailColor: recordDetail ? getComputedStyle(recordDetail).color : '',
         durationColor: durations[0] ? getComputedStyle(durations[0]).color : '',
         durationCount: durations.length,
+        durationCentered: Boolean(
+          timeCellBounds &&
+          timeRangeBounds &&
+          durationBounds &&
+          durationStyle,
+        ) &&
+          durationStyle.alignItems === 'center' &&
+          durationStyle.justifyContent === 'center' &&
+          Math.abs(
+            (durationBounds.left + durationBounds.right) / 2 -
+              (timeCellBounds.left + timeCellBounds.right) / 2,
+          ) <= 1 &&
+          Math.abs(
+            (durationBounds.top + durationBounds.bottom) / 2 -
+              (timeRangeBounds.bottom + timeCellBounds.bottom) / 2,
+          ) <= 1,
         noAggregate: durations.every((node) => {
           const text = node.textContent ?? '';
           return !text.includes('共') && !text.includes('总耗时');
+        }),
+        noDurationLabels: durations.every((node) => {
+          const text = node.textContent?.trim() ?? '';
+          return !text.startsWith('计划') && !text.startsWith('实际');
         }),
         outerSolid: firstPlan ? getComputedStyle(firstPlan.querySelector('td')).borderTopStyle : '',
         dashedSeparator: firstRecord ? getComputedStyle(firstRecord.querySelector('td')).borderTopStyle : '',
@@ -2768,26 +2795,26 @@ async function run() {
     check(
       mergedSummary.groups.length === 3 &&
         mergedSummary.groups[0].planTime === '10:20-11:00' &&
-        mergedSummary.groups[0].planDuration === '计划 40分钟' &&
+        mergedSummary.groups[0].planDuration === '40分钟' &&
         JSON.stringify(mergedSummary.groups[0].records) ===
           JSON.stringify([
-            { time: '10:25-11:20', activity: '实际记录 A', duration: '实际 55分钟' },
-            { time: '11:20-12:00', activity: '实际记录 C', duration: '实际 40分钟' },
+            { time: '10:25-11:20', activity: '实际记录 A', duration: '55分钟' },
+            { time: '11:20-12:00', activity: '实际记录 C', duration: '40分钟' },
           ]) &&
         mergedSummary.groups[1].planTime === '11:10-11:40' &&
-        mergedSummary.groups[1].planDuration === '计划 30分钟' &&
+        mergedSummary.groups[1].planDuration === '30分钟' &&
         JSON.stringify(mergedSummary.groups[1].records) ===
           JSON.stringify([
-            { time: '11:20-12:00', activity: '实际记录 C', duration: '实际 40分钟' },
+            { time: '11:20-12:00', activity: '实际记录 C', duration: '40分钟' },
           ]) &&
         mergedSummary.groups[2].plan === '无记录计划' &&
-        mergedSummary.groups[2].planDuration === '计划 30分钟' &&
+        mergedSummary.groups[2].planDuration === '30分钟' &&
         mergedSummary.groups[2].records.length === 0 &&
         mergedSummary.unmatchedLabel === '未匹配记录' &&
         JSON.stringify(mergedSummary.unmatchedRecords) ===
           JSON.stringify(['早于计划的记录']) &&
         JSON.stringify(mergedSummary.unmatchedDurations) ===
-          JSON.stringify(['实际 30分钟']),
+          JSON.stringify(['30分钟']),
       '总结按行显示计划与实际时长，无匹配不占位且不增加额外合计',
     );
     check(
@@ -2796,10 +2823,12 @@ async function run() {
         mergedSummary.recordDetailColor === 'rgb(138, 72, 48)' &&
         mergedSummary.durationColor === 'rgb(138, 106, 22)' &&
         mergedSummary.durationCount === 7 &&
+        mergedSummary.durationCentered &&
+        mergedSummary.noDurationLabels &&
         mergedSummary.noAggregate &&
         mergedSummary.outerSolid === 'solid' &&
         mergedSummary.dashedSeparator === 'dashed',
-      '总结格子上浅棕下陶土色，时长为深金色且外框实线、分隔虚线',
+      '总结时长去掉文字标签后在空白区横纵居中且保持深金色',
     );
 
     await evaluate(`(() => {

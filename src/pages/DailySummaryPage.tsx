@@ -221,7 +221,7 @@ export default function DailySummaryPage() {
                                     {entry.item.endTime}
                                   </span>
                                   <span className="daily-table__duration daily-table__duration--plan">
-                                    计划 {formatDuration(planDuration(entry.item))}
+                                    {formatDuration(planDuration(entry.item))}
                                   </span>
                                 </td>
                                 <td className="daily-table__content">
@@ -246,7 +246,7 @@ export default function DailySummaryPage() {
                                       )}
                                     </span>
                                     <span className="daily-table__duration daily-table__duration--record">
-                                      实际 {formatDuration(record.durationMinutes)}
+                                    {formatDuration(record.durationMinutes)}
                                     </span>
                                   </td>
                                   <td className="daily-table__content">
@@ -285,7 +285,7 @@ export default function DailySummaryPage() {
                                       )}
                                     </span>
                                     <span className="daily-table__duration daily-table__duration--record">
-                                      实际 {formatDuration(record.durationMinutes)}
+                                    {formatDuration(record.durationMinutes)}
                                     </span>
                                   </td>
                                   <td className="daily-table__content">
