@@ -1951,6 +1951,27 @@ async function run() {
               style.justifyContent === 'center' &&
               input.scrollWidth <= input.clientWidth + 1;
           }),
+          planTimesCompactAndCentered: [...document.querySelectorAll(
+            '.plan-page .plan-row__fields input[type="time"]',
+          )].every((input) => {
+            const style = getComputedStyle(input);
+            const editStyle = getComputedStyle(
+              input,
+              '::-webkit-datetime-edit',
+            );
+            const fontSize = Number.parseFloat(style.fontSize);
+            return fontSize >= 17 &&
+              fontSize <= 20 &&
+              style.fontWeight === '520' &&
+              style.fontStretch === '110%' &&
+              style.fontVariantNumeric === 'tabular-nums' &&
+              style.textAlign === 'center' &&
+              style.alignItems === 'center' &&
+              style.justifyContent === 'center' &&
+              editStyle.display === 'flex' &&
+              editStyle.alignItems === 'center' &&
+              editStyle.justifyContent === 'center';
+          }),
           habitPicksCompactAndMuted: (() => {
             const activityInput = document.querySelector('#activity');
             if (!activityInput) return true;
@@ -1979,6 +2000,7 @@ async function run() {
           mobileLayout.dateInputsContained &&
           mobileLayout.dateInputsShareRow &&
           mobileLayout.dateInputsSizedAndCentered &&
+          mobileLayout.planTimesCompactAndCentered &&
           mobileLayout.habitPicksCompactAndMuted,
         `390px 移动端底栏固定、品牌居中且内容正常（${route.hash}）`,
       );
@@ -2405,6 +2427,10 @@ async function run() {
       const startBox = box(start);
       const endBox = box(end);
       const activityBox = box(activity);
+      const editStyle = getComputedStyle(
+        start,
+        '::-webkit-datetime-edit',
+      );
       return {
         columns,
         gap: Number.parseFloat(getComputedStyle(fields).gap),
@@ -2425,6 +2451,12 @@ async function run() {
           activityBox.right <= fieldsBox.right,
         planTimeTypography: typography(start),
         timerTimeTypography: typography(timerTime),
+        planTimeCentering: {
+          display: editStyle.display,
+          alignItems: editStyle.alignItems,
+          justifyContent: editStyle.justifyContent,
+          textAlign: editStyle.textAlign,
+        },
       };
     })()`);
     const equalQuarterColumns =
@@ -2464,15 +2496,19 @@ async function run() {
         compactPlanLayout.detailBelowFields &&
         compactPlanLayout.removeBelowDetail &&
         compactPlanLayout.noHorizontalOverflow &&
-        planTimeSize >= 19 &&
+        planTimeSize === 17 &&
         planTimeSize <= timerTimeSize &&
+        compactPlanLayout.planTimeCentering.display === 'flex' &&
+        compactPlanLayout.planTimeCentering.alignItems === 'center' &&
+        compactPlanLayout.planTimeCentering.justifyContent === 'center' &&
+        compactPlanLayout.planTimeCentering.textAlign === 'center' &&
         JSON.stringify(
           sharedTimeStyle(compactPlanLayout.planTimeTypography),
         ) ===
           JSON.stringify(
             sharedTimeStyle(compactPlanLayout.timerTimeTypography),
           ),
-      '320px 下计划行按 1:1:2 排列，具体做法收短且时间字体风格与计时页一致',
+      '320px 下计划行按 1:1:2 排列，具体做法收短且时间字号更小、样式延续并居中',
     );
 
     await evaluate(
