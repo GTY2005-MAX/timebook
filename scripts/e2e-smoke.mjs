@@ -3628,6 +3628,9 @@ async function run() {
       const dateBox = dateInput.getBoundingClientRect();
       const dateStyle = getComputedStyle(dateInput);
       const sheetStyle = getComputedStyle(sheet);
+      const formStyle = getComputedStyle(sheet.querySelector('.habit-sheet__form'));
+      const headerStyle = getComputedStyle(sheet.querySelector('.summary-edit-header'));
+      const detailStyle = getComputedStyle(sheet.querySelector('.habit-sheet__detail'));
       const style = (element) => {
         const value = getComputedStyle(element);
         return {
@@ -3659,6 +3662,12 @@ async function run() {
         backgroundMatchesPage:
           sheetStyle.backgroundColor ===
           getComputedStyle(document.body).backgroundColor,
+        compactPadding:
+          sheetStyle.paddingTop === '14px' &&
+          sheetStyle.paddingBottom === '14px',
+        compactFormGap: formStyle.rowGap === '12px',
+        headerOutOfFlow: headerStyle.position === 'absolute',
+        detailMinHeight: Number.parseFloat(detailStyle.minHeight),
         animationName: sheetStyle.animationName,
         animationDuration: sheetStyle.animationDuration,
         dateContained:
@@ -3683,6 +3692,10 @@ async function run() {
         summaryEditorLayout.headingCount === 0 &&
         summaryEditorLayout.centered &&
         summaryEditorLayout.backgroundMatchesPage &&
+        summaryEditorLayout.compactPadding &&
+        summaryEditorLayout.compactFormGap &&
+        summaryEditorLayout.headerOutOfFlow &&
+        summaryEditorLayout.detailMinHeight <= 72 &&
         summaryEditorLayout.animationName === 'summary-edit-pop-in' &&
         summaryEditorLayout.animationDuration === '0.18s' &&
         summaryEditorLayout.dateContained &&
@@ -3691,7 +3704,7 @@ async function run() {
         summaryEditorLayout.dateBorderWidth === '0px' &&
         summaryEditorLayout.dateBackground === 'rgba(0, 0, 0, 0)' &&
         summaryEditorLayout.dateShadow === 'none',
-      '总结编辑改为居中暖色完整弹窗，无可见文字且快速放大进入',
+      '总结编辑居中暖色弹窗收紧上下内边距与字段间距，无可见文字且快速放大进入',
     );
     check(
       summaryEditorLayout.timeStyles.length === 2 &&
