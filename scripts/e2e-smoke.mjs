@@ -2663,6 +2663,12 @@ async function run() {
         entering: next?.classList.contains('is-entering') === true,
         animationName: animation?.animationName,
         animationDuration: animation?.effect?.getTiming().duration,
+        addCount: document.querySelectorAll('.plan-row__add').length,
+        onlyLastHasAdd:
+          !document.querySelectorAll('.plan-row-group')[0]
+            ?.querySelector('.plan-row__add') &&
+          Boolean(document.querySelectorAll('.plan-row-group')[1]
+            ?.querySelector('.plan-row__add')),
       };
     })()`);
     await waitFor(
@@ -2678,8 +2684,10 @@ async function run() {
         inheritedAfterFirst.entering &&
         inheritedAfterFirst.animationName === 'plan-row-unfold' &&
         inheritedAfterFirst.animationDuration === 220 &&
+        inheritedAfterFirst.addCount === 1 &&
+        inheritedAfterFirst.onlyLastHasAdd &&
         focusedAddedRow,
-      '点击添加后新行继承上一项时间，以小卡片展开并在结束后聚焦事项',
+      '点击添加后新行继承上一项时间并展开，加号只保留在最后一个事项下方',
     );
     await setPlanRow(0, { end: '11:05' });
     const syncedInheritedTimes = await evaluate(`(() => {
