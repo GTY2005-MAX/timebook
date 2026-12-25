@@ -1899,7 +1899,10 @@ async function run() {
       '总结记录删除前未显示确认弹窗',
     );
     await evaluate("document.querySelector('.confirm-dialog__confirm').click()");
-    await delay(80);
+    await waitFor(
+      "!document.querySelector('.habit-sheet')",
+      '确认删除后总结编辑弹窗未关闭',
+    );
     const afterRecordDelete = await evaluate(`({
       stored: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]').length,
       summaryButtons: document.querySelectorAll('.daily-toggle').length,
@@ -3564,6 +3567,7 @@ async function run() {
       const sheetBox = sheet.getBoundingClientRect();
       const dateBox = dateInput.getBoundingClientRect();
       const dateStyle = getComputedStyle(dateInput);
+      const sheetStyle = getComputedStyle(sheet);
       const style = (element) => {
         const value = getComputedStyle(element);
         return {
@@ -3583,6 +3587,20 @@ async function run() {
       return {
         sheetFocused: document.activeElement === sheet,
         dateFocused: document.activeElement === dateInput,
+        accessibleName: sheet.getAttribute('aria-label'),
+        visibleLabelCount: [...sheet.querySelectorAll('label')]
+          .filter((label) => !label.classList.contains('sr-only')).length,
+        headingCount: sheet.querySelectorAll('h2, h3').length,
+        centered:
+          Math.abs((sheetBox.left + sheetBox.right) / 2 - window.innerWidth / 2) <= 1 &&
+          Math.abs((sheetBox.top + sheetBox.bottom) / 2 - window.innerHeight / 2) <= 1 &&
+          sheetBox.top >= 0 &&
+          sheetBox.bottom <= window.innerHeight,
+        backgroundMatchesPage:
+          sheetStyle.backgroundColor ===
+          getComputedStyle(document.body).backgroundColor,
+        animationName: sheetStyle.animationName,
+        animationDuration: sheetStyle.animationDuration,
         dateContained:
           dateBox.left >= sheetBox.left &&
           dateBox.right <= sheetBox.right &&
@@ -3600,13 +3618,20 @@ async function run() {
     check(
       summaryEditorLayout.sheetFocused &&
         !summaryEditorLayout.dateFocused &&
+        summaryEditorLayout.accessibleName === '编辑计划事项' &&
+        summaryEditorLayout.visibleLabelCount === 0 &&
+        summaryEditorLayout.headingCount === 0 &&
+        summaryEditorLayout.centered &&
+        summaryEditorLayout.backgroundMatchesPage &&
+        summaryEditorLayout.animationName === 'summary-edit-pop-in' &&
+        summaryEditorLayout.animationDuration === '0.18s' &&
         summaryEditorLayout.dateContained &&
         Number(summaryEditorLayout.dateWeight) >= 700 &&
         summaryEditorLayout.dateAlign === 'center' &&
         summaryEditorLayout.dateBorderWidth === '0px' &&
         summaryEditorLayout.dateBackground === 'rgba(0, 0, 0, 0)' &&
         summaryEditorLayout.dateShadow === 'none',
-      '总结点击后只打开编辑弹层，日期无框加粗居中且不撑出横向边界',
+      '总结编辑改为居中暖色完整弹窗，无可见文字且快速放大进入',
     );
     check(
       summaryEditorLayout.timeStyles.length === 2 &&
@@ -3639,6 +3664,18 @@ async function run() {
       detail: '新的计划做法',
     });
     await evaluate("document.querySelector('.habit-sheet form').requestSubmit()");
+    await delay(25);
+    const planClosingState = await evaluate(`(() => {
+      const layer = document.querySelector('.summary-edit-layer');
+      const dialog = document.querySelector('.summary-edit-dialog');
+      const style = dialog ? getComputedStyle(dialog) : null;
+      return {
+        dialogVisible: Boolean(dialog),
+        closing: layer?.classList.contains('is-closing') === true,
+        animationName: style?.animationName,
+        animationDuration: style?.animationDuration,
+      };
+    })()`);
     await waitFor("!document.querySelector('.habit-sheet')", '计划编辑保存后弹层未关闭');
     await delay(60);
     const movedPlan = await evaluate(`({
@@ -3659,8 +3696,12 @@ async function run() {
           plan.items[0].endTime === '09:30' &&
           plan.items[0].detail === '新的计划做法') &&
         movedPlan.activity === '计划 A（已编辑）' &&
-        movedPlan.focusedEntry === 'plan:plan-a',
-      '总结中可校验并编辑计划，改日期后移动计划并展开目标日期',
+        movedPlan.focusedEntry === 'plan:plan-a' &&
+        planClosingState.dialogVisible &&
+        planClosingState.closing &&
+        planClosingState.animationName === 'summary-edit-pop-out' &&
+        planClosingState.animationDuration === '0.15s',
+      '总结中可校验并编辑计划，关闭前快速缩小再移动并展开目标日期',
     );
 
     await openSummaryDay('2026-12-26');
@@ -3717,7 +3758,10 @@ async function run() {
       '删除计划前未出现确认弹窗',
     );
     await evaluate("document.querySelector('.confirm-dialog__confirm').click()");
-    await delay(60);
+    await waitFor(
+      "!document.querySelector('.habit-sheet')",
+      '确认删除后总结编辑弹窗未关闭',
+    );
     const afterSummaryPlanDelete = await evaluate(`({
       plans: JSON.parse(localStorage.getItem('timebook.plans.v1') || '[]'),
       sheetClosed: !document.querySelector('.habit-sheet'),

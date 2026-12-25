@@ -106,7 +106,10 @@ function SummaryEditDialog({
   const id = useId();
   const panelRef = useRef<HTMLElement>(null);
   const deleteRef = useRef<HTMLButtonElement>(null);
+  const closingRef = useRef(false);
+  const closeTimerRef = useRef<number | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [date, setDate] = useState(target.date === 'invalid' ? '' : target.date);
   const source = target.kind === 'plan' ? target.item : target.record;
   const [startTime, setStartTime] = useState(
@@ -119,7 +122,35 @@ function SummaryEditDialog({
   const [detail, setDetail] = useState(source.detail);
   const [error, setError] = useState('');
   const title = target.kind === 'plan' ? '编辑计划事项' : '编辑记录事项';
-  useDialogFocus(panelRef, panelRef, onClose, !confirming);
+  useDialogFocus(
+    panelRef,
+    panelRef,
+    () => closeAfterAnimation(onClose),
+    !confirming,
+  );
+
+  useEffect(() => () => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+    }
+  }, []);
+
+  function closeAfterAnimation(action: () => void) {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
+    const reduceMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+    if (reduceMotion) {
+      action();
+      return;
+    }
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      action();
+    }, 150);
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -139,41 +170,48 @@ function SummaryEditDialog({
       setError(message);
       return;
     }
-    onSave({
+    closeAfterAnimation(() => onSave({
       date,
       startTime,
       endTime,
       activity: activity.trim(),
       detail: detail.trim(),
-    });
+    }));
   }
 
   return createPortal(
-    <div className="habit-sheet-layer">
-      <div className="habit-sheet-backdrop" aria-hidden="true" onClick={onClose} />
+    <div
+      className={`habit-sheet-layer summary-edit-layer${
+        closing ? ' is-closing' : ''
+      }`}
+    >
+      <div
+        className="habit-sheet-backdrop summary-edit-backdrop"
+        aria-hidden="true"
+        onClick={() => closeAfterAnimation(onClose)}
+      />
       <section
         ref={panelRef}
-        className="habit-sheet"
+        className="habit-sheet summary-edit-dialog"
         role="dialog"
         aria-modal="true"
         aria-label={title}
         aria-hidden={confirming || undefined}
         tabIndex={-1}
       >
-        <div className="habit-sheet__header">
-          <h2>{title}</h2>
+        <div className="habit-sheet__header summary-edit-header">
           <button
             className="habit-sheet__close"
             type="button"
             aria-label="关闭"
-            onClick={onClose}
+            onClick={() => closeAfterAnimation(onClose)}
           >
             <span aria-hidden="true">×</span>
           </button>
         </div>
         <form className="habit-sheet__form" onSubmit={submit} noValidate>
           <div className="field">
-            <label htmlFor={`${id}-date`}>日期</label>
+            <label className="sr-only" htmlFor={`${id}-date`}>日期</label>
             <input
               id={`${id}-date`}
               className="summary-edit-date"
@@ -188,7 +226,7 @@ function SummaryEditDialog({
           </div>
           <div className="summary-edit-times">
             <div className="field">
-              <label htmlFor={`${id}-start`}>开始时间</label>
+              <label className="sr-only" htmlFor={`${id}-start`}>开始时间</label>
               <input
                 id={`${id}-start`}
                 type="time"
@@ -202,7 +240,7 @@ function SummaryEditDialog({
               />
             </div>
             <div className="field">
-              <label htmlFor={`${id}-end`}>结束时间</label>
+              <label className="sr-only" htmlFor={`${id}-end`}>结束时间</label>
               <input
                 id={`${id}-end`}
                 type="time"
@@ -217,7 +255,7 @@ function SummaryEditDialog({
             </div>
           </div>
           <div className="field">
-            <label htmlFor={`${id}-activity`}>
+            <label className="sr-only" htmlFor={`${id}-activity`}>
               {target.kind === 'plan' ? '计划事项' : '做了什么事情'}
             </label>
             <input
@@ -232,7 +270,7 @@ function SummaryEditDialog({
             />
           </div>
           <div className="field">
-            <label htmlFor={`${id}-detail`}>具体做法</label>
+            <label className="sr-only" htmlFor={`${id}-detail`}>具体做法</label>
             <textarea
               id={`${id}-detail`}
               className="habit-sheet__detail"
@@ -251,7 +289,12 @@ function SummaryEditDialog({
             >
               删除
             </Button>
-            <Button tone="ghost" onClick={onClose}>取消</Button>
+            <Button
+              tone="ghost"
+              onClick={() => closeAfterAnimation(onClose)}
+            >
+              取消
+            </Button>
           </div>
         </form>
       </section>
@@ -266,7 +309,10 @@ function SummaryEditDialog({
             setConfirming(false);
             window.setTimeout(() => deleteRef.current?.focus(), 0);
           }}
-          onConfirm={onDelete}
+          onConfirm={() => {
+            setConfirming(false);
+            closeAfterAnimation(onDelete);
+          }}
         />
       )}
     </div>,
