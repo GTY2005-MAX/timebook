@@ -2399,7 +2399,8 @@ async function run() {
       const end = fields.querySelectorAll('input[type="time"]')[1];
       const activity = fields.querySelector('input[type="text"]');
       const detail = row.querySelector('.plan-row__detail');
-      const add = row.querySelector('.plan-row__add');
+      const group = row.closest('.plan-row-group');
+      const add = group.querySelector('.plan-row__add');
       const remove = row.querySelector('.plan-row__delete');
       const detailRow = row.querySelector('.plan-row__detail-row');
       const timerTime = document.querySelector('.timer-page #start-time');
@@ -2444,14 +2445,15 @@ async function run() {
         activityWidth: activityBox.width,
         detailHeight: detailBox.height,
         detailBelowFields: detailBox.top >= fieldsBox.bottom,
-        addSharesDetailRow:
-          Math.abs(detailBox.top - addBox.top) <= 1 &&
-          Math.abs(detailBox.bottom - addBox.bottom) <= 1 &&
-          Math.abs(detailRowBox.top - addBox.top) <= 1,
-        addBeforeDetail: addBox.right < detailBox.left,
-        addUsesReservedSpace:
+        detailFillsLeft:
+          Math.abs(detailBox.left - detailRowBox.left) <= 1,
+        addOutsideRow: !row.contains(add),
+        addBelowRow:
+          Math.abs(addBox.left - rowBox.left) <= 1 &&
+          addBox.top >= rowBox.bottom,
+        addUsesCompactSize:
           Math.abs(addBox.width - 44) <= 1 &&
-          detailBox.width >= addBox.width + removeBox.width,
+          addBox.height >= 39,
         deleteSharesDetailRow:
           Math.abs(detailBox.top - removeBox.top) <= 1 &&
           Math.abs(detailBox.bottom - removeBox.bottom) <= 1 &&
@@ -2470,8 +2472,8 @@ async function run() {
           endBox.right <= fieldsBox.right &&
           activityBox.left >= fieldsBox.left &&
           activityBox.right <= fieldsBox.right &&
-          addBox.left >= detailRowBox.left &&
-          addBox.right <= detailRowBox.right,
+          addBox.left >= group.getBoundingClientRect().left &&
+          addBox.right <= group.getBoundingClientRect().right,
         planTimeTypography: typography(start),
         timerTimeTypography: typography(timerTime),
         planTimeCentering: {
@@ -2517,9 +2519,10 @@ async function run() {
         activityUsesHalfRow &&
         compactPlanLayout.detailHeight <= 42 &&
         compactPlanLayout.detailBelowFields &&
-        compactPlanLayout.addSharesDetailRow &&
-        compactPlanLayout.addBeforeDetail &&
-        compactPlanLayout.addUsesReservedSpace &&
+        compactPlanLayout.detailFillsLeft &&
+        compactPlanLayout.addOutsideRow &&
+        compactPlanLayout.addBelowRow &&
+        compactPlanLayout.addUsesCompactSize &&
         compactPlanLayout.deleteSharesDetailRow &&
         compactPlanLayout.detailBeforeDelete &&
         compactPlanLayout.deleteUsesReservedSpace &&
@@ -2536,7 +2539,7 @@ async function run() {
           JSON.stringify(
             sharedTimeStyle(compactPlanLayout.timerTimeTypography),
           ),
-      '320px 下计划行按 1:1:2 排列，添加、具体做法与删除同排且时间小字居中',
+      '320px 下计划时间保持 1:1:2，具体做法补齐左侧空位，添加键位于卡片外下方',
     );
 
     await evaluate(
@@ -2637,12 +2640,12 @@ async function run() {
         "document.querySelectorAll('.plan-row').length === 1",
       )) &&
         (await evaluate(
-          "document.querySelector('.plan-row__add')?.getAttribute('aria-label') === '在第 1 行后添加计划'",
+          "document.querySelector('.plan-row-group .plan-row__add')?.getAttribute('aria-label') === '在第 1 行后添加计划'",
         )),
-      '填写完当前计划后不会自动加行，添加按钮保留在具体做法左侧',
+      '填写完当前计划后不会自动加行，添加按钮保留在计划卡片外下方',
     );
     await evaluate(
-      "document.querySelector('.plan-row__add').click()",
+      "document.querySelector('.plan-row-group .plan-row__add').click()",
     );
     await waitFor(
       "document.querySelectorAll('.plan-row').length === 2",
@@ -2727,7 +2730,7 @@ async function run() {
     );
 
     await evaluate(
-      "document.querySelectorAll('.plan-row')[1].querySelector('.plan-row__add').click()",
+      "document.querySelectorAll('.plan-row-group')[1].querySelector('.plan-row__add').click()",
     );
     await waitFor(
       "document.querySelectorAll('.plan-row').length === 3",
@@ -2756,7 +2759,7 @@ async function run() {
     await setPlanRow(1, { start: '11:10', end: '11:40' });
     await applyPlanTemplate(1);
     await evaluate(
-      "document.querySelectorAll('.plan-row')[1].querySelector('.plan-row__add').click()",
+      "document.querySelectorAll('.plan-row-group')[1].querySelector('.plan-row__add').click()",
     );
     await waitFor(
       "document.querySelectorAll('.plan-row').length === 3",
@@ -2797,7 +2800,7 @@ async function run() {
     );
 
     await evaluate(
-      "document.querySelectorAll('.plan-row')[2].querySelector('.plan-row__add').click()",
+      "document.querySelectorAll('.plan-row-group')[2].querySelector('.plan-row__add').click()",
     );
     await waitFor(
       "document.querySelectorAll('.plan-row').length === 4",

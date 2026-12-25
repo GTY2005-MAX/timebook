@@ -260,91 +260,95 @@ export default function PlanPage() {
           {rows.map((row, index) => {
             const error = errors[row.id];
             return (
-              <article
-                className={`plan-row card${active?.id === row.id ? ' is-active' : ''}${
-                  entering === row.id ? ' is-entering' : ''
-                }`}
+              <div
+                className="plan-row-group"
                 key={row.id}
                 onFocus={() => setActiveId(row.id)}
-                onAnimationEnd={(event) => {
-                  if (event.target !== event.currentTarget || entering !== row.id) return;
-                  const input = document.getElementById(`${row.id}-activity`);
-                  if (input instanceof HTMLInputElement) {
-                    input.closest('.plan-row')?.scrollIntoView({ block: 'nearest' });
-                    input.focus({ preventScroll: true });
-                  }
-                  setEntering(null);
-                }}
               >
-                <div className="plan-row__fields">
-                  {([
-                    ['start', '开始时间', row.startTime],
-                    ['end', '结束时间', row.endTime],
-                  ] as const).map(([part, text, value]) => (
-                    <Fragment key={part}>
-                      <label className="sr-only" htmlFor={`${row.id}-${part}`}>
-                        第 {index + 1} 行{text}
-                      </label>
-                      <input
-                        className="plan-row__time"
-                        id={`${row.id}-${part}`}
-                        type="time"
-                        step={60}
-                        value={value}
-                        aria-invalid={Boolean(error)}
-                        onChange={(event) => update(row.id, {
-                          [part === 'start' ? 'startTime' : 'endTime']: event.target.value,
-                        })}
-                      />
-                    </Fragment>
-                  ))}
-                  <label className="sr-only" htmlFor={`${row.id}-activity`}>
-                    第 {index + 1} 行做了什么事情
-                  </label>
-                  <input
-                    className="plan-row__activity"
-                    id={`${row.id}-activity`}
-                    type="text"
-                    value={row.activity}
-                    maxLength={80}
-                    placeholder="做了什么事情"
-                    onChange={(event) => update(row.id, { activity: event.target.value })}
-                  />
-                </div>
-                <div className="plan-row__detail-row">
-                  <Button
-                    tone="secondary"
-                    small
-                    className="plan-row__add"
-                    aria-label={`在第 ${index + 1} 行后添加计划`}
-                    title="在下方添加计划"
-                    onClick={() => addAfter(row.id)}
-                  >
-                    <span aria-hidden="true">＋</span>
-                  </Button>
-                  <label className="sr-only" htmlFor={`${row.id}-detail`}>
-                    第 {index + 1} 行具体怎么做
-                  </label>
-                  <textarea
-                    id={`${row.id}-detail`}
-                    className="plan-row__detail"
-                    value={row.detail}
-                    rows={1}
-                    placeholder="具体怎么做"
-                    onChange={(event) => update(row.id, { detail: event.target.value })}
-                  />
-                  <Button
-                    tone="danger"
-                    small
-                    className="plan-row__delete"
-                    aria-label={`删除第 ${index + 1} 行计划`}
-                    onClick={() => remove(row.id)}
-                  >
-                    删除
-                  </Button>
-                </div>
-                {error && <p className="form-error plan-row__error" role="alert">{error}</p>}
-              </article>
+                <article
+                  className={`plan-row card${active?.id === row.id ? ' is-active' : ''}${
+                    entering === row.id ? ' is-entering' : ''
+                  }`}
+                  onAnimationEnd={(event) => {
+                    if (event.target !== event.currentTarget || entering !== row.id) return;
+                    const input = document.getElementById(`${row.id}-activity`);
+                    if (input instanceof HTMLInputElement) {
+                      input.closest('.plan-row')?.scrollIntoView({ block: 'nearest' });
+                      input.focus({ preventScroll: true });
+                    }
+                    setEntering(null);
+                  }}
+                >
+                  <div className="plan-row__fields">
+                    {([
+                      ['start', '开始时间', row.startTime],
+                      ['end', '结束时间', row.endTime],
+                    ] as const).map(([part, text, value]) => (
+                      <Fragment key={part}>
+                        <label className="sr-only" htmlFor={`${row.id}-${part}`}>
+                          第 {index + 1} 行{text}
+                        </label>
+                        <input
+                          className="plan-row__time"
+                          id={`${row.id}-${part}`}
+                          type="time"
+                          step={60}
+                          value={value}
+                          aria-invalid={Boolean(error)}
+                          onChange={(event) => update(row.id, {
+                            [part === 'start' ? 'startTime' : 'endTime']: event.target.value,
+                          })}
+                        />
+                      </Fragment>
+                    ))}
+                    <label className="sr-only" htmlFor={`${row.id}-activity`}>
+                      第 {index + 1} 行做了什么事情
+                    </label>
+                    <input
+                      className="plan-row__activity"
+                      id={`${row.id}-activity`}
+                      type="text"
+                      value={row.activity}
+                      maxLength={80}
+                      placeholder="做了什么事情"
+                      onChange={(event) => update(row.id, { activity: event.target.value })}
+                    />
+                  </div>
+                  <div className="plan-row__detail-row">
+                    <label className="sr-only" htmlFor={`${row.id}-detail`}>
+                      第 {index + 1} 行具体怎么做
+                    </label>
+                    <textarea
+                      id={`${row.id}-detail`}
+                      className="plan-row__detail"
+                      value={row.detail}
+                      rows={1}
+                      placeholder="具体怎么做"
+                      onChange={(event) => update(row.id, { detail: event.target.value })}
+                    />
+                    <Button
+                      tone="danger"
+                      small
+                      className="plan-row__delete"
+                      aria-label={`删除第 ${index + 1} 行计划`}
+                      onClick={() => remove(row.id)}
+                    >
+                      删除
+                    </Button>
+                  </div>
+                  {error && <p className="form-error plan-row__error" role="alert">{error}</p>}
+                </article>
+                <Button
+                  tone="secondary"
+                  small
+                  className="plan-row__add"
+                  aria-label={`在第 ${index + 1} 行后添加计划`}
+                  title="在下方添加计划"
+                  onClick={() => addAfter(row.id)}
+                >
+                  <span aria-hidden="true">＋</span>
+                </Button>
+              </div>
             );
           })}
         </div>
