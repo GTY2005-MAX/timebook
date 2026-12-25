@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useTimebook } from '../context';
@@ -19,7 +19,6 @@ export default function RecordTransferControl() {
   const [open, setOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState('');
-  const [titleId, exportId, importId] = [useId(), useId(), useId()];
   const trigger = useRef<HTMLButtonElement>(null);
   const first = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -108,10 +107,9 @@ export default function RecordTransferControl() {
             className="record-transfer-dialog"
             role="dialog"
             aria-modal="true"
-            aria-labelledby={titleId}
+            aria-label="导入与导出"
           >
             <div className="record-transfer-dialog__header">
-              <h2 id={titleId}>导入与导出</h2>
               <button
                 className="record-transfer-dialog__close"
                 type="button"
@@ -121,8 +119,7 @@ export default function RecordTransferControl() {
                 <span aria-hidden="true">×</span>
               </button>
             </div>
-            <section className="record-transfer-section" aria-labelledby={exportId}>
-              <h3 id={exportId}>选择输出格式</h3>
+            <section className="record-transfer-section" aria-label="导出">
               <div className="record-transfer-formats">
                 {formats.map(([format, label], index) => (
                   <Button
@@ -140,9 +137,8 @@ export default function RecordTransferControl() {
             </section>
             <section
               className="record-transfer-section record-transfer-section--import"
-              aria-labelledby={importId}
+              aria-label="导入"
             >
-              <h3 id={importId}>导入</h3>
               <Button
                 tone="primary"
                 className="record-import-button"

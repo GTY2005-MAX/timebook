@@ -1269,8 +1269,9 @@ async function run() {
       return {
         role: dialog?.getAttribute('role'),
         modal: dialog?.getAttribute('aria-modal'),
-        title: dialog?.querySelector('h2')?.textContent?.trim(),
-        sectionTitles: sections.map((section) => section.querySelector('h3')?.textContent?.trim()),
+        accessibleName: dialog?.getAttribute('aria-label'),
+        headingCount: dialog?.querySelectorAll('h2, h3').length,
+        importBorderWidth: sections[1] ? getComputedStyle(sections[1]).borderTopWidth : '',
         formatLabels: formatButtons.map((button) => button.textContent?.trim()),
         importLabel: importButton?.textContent?.trim(),
         importPrimary: importButton?.classList.contains('button--primary'),
@@ -1297,9 +1298,9 @@ async function run() {
     check(
       transferDialogLayout.role === 'dialog' &&
         transferDialogLayout.modal === 'true' &&
-        transferDialogLayout.title === '导入与导出' &&
-        JSON.stringify(transferDialogLayout.sectionTitles) ===
-          JSON.stringify(['选择输出格式', '导入']) &&
+        transferDialogLayout.accessibleName === '导入与导出' &&
+        transferDialogLayout.headingCount === 0 &&
+        transferDialogLayout.importBorderWidth === '0px' &&
         JSON.stringify(transferDialogLayout.formatLabels) ===
           JSON.stringify(['Markdown', 'Text', 'HTML', 'JSON']) &&
         transferDialogLayout.importLabel === '导入记录' &&
@@ -1314,7 +1315,7 @@ async function run() {
         transferDialogLayout.importBelowFormats &&
         transferDialogLayout.rootInert &&
         transferDialogLayout.firstFocus === 'Markdown',
-      '居中弹窗上部分为四种输出格式、下部分为导入按钮并锁定背景',
+      '居中弹窗只保留四种输出按钮、导入按钮和关闭键并锁定背景',
     );
 
     const focusTrap = await evaluate(`(() => {
