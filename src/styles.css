@@ -1427,6 +1427,21 @@ select:disabled {
   white-space: nowrap;
 }
 
+.daily-table__time-range,
+.daily-table__duration {
+  display: block;
+}
+
+.daily-table__duration {
+  margin-top: 4px;
+  color: #8a6a16;
+  font-size: 12px;
+  font-weight: 720;
+  letter-spacing: 0.01em;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
 .daily-table__content {
   overflow-wrap: anywhere;
 }

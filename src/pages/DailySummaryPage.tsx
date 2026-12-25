@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTimebook } from '../context';
 import {
+  calculateClockDurationMinutes,
   formatDateValue,
+  formatDuration,
   formatRecordDate,
   formatRecordTimeRange,
   parseDateTimeLocal,
@@ -124,6 +126,12 @@ function planDetail(item: PlanItem): string {
   return item.detail.trim() || '（未填写）';
 }
 
+function planDuration(item: PlanItem): number {
+  return (
+    calculateClockDurationMinutes(item.startTime, item.endTime) ?? 0
+  );
+}
+
 export default function DailySummaryPage() {
   const { records, plans } = useTimebook();
   const [expandedDate, setExpandedDate] = useState<string | null>(null);
@@ -208,8 +216,13 @@ export default function DailySummaryPage() {
                             >
                               <tr className="daily-table__plan-row">
                                 <td className="daily-table__time">
-                                  {entry.item.startTime}-
-                                  {entry.item.endTime}
+                                  <span className="daily-table__time-range">
+                                    {entry.item.startTime}-
+                                    {entry.item.endTime}
+                                  </span>
+                                  <span className="daily-table__duration daily-table__duration--plan">
+                                    计划 {formatDuration(planDuration(entry.item))}
+                                  </span>
                                 </td>
                                 <td className="daily-table__content">
                                   <p className="daily-table__activity">
@@ -226,10 +239,15 @@ export default function DailySummaryPage() {
                                   key={`${entry.item.id}-${record.id}`}
                                 >
                                   <td className="daily-table__time">
-                                    {formatRecordTimeRange(
-                                      record.startTime,
-                                      record.endTime,
-                                    )}
+                                    <span className="daily-table__time-range">
+                                      {formatRecordTimeRange(
+                                        record.startTime,
+                                        record.endTime,
+                                      )}
+                                    </span>
+                                    <span className="daily-table__duration daily-table__duration--record">
+                                      实际 {formatDuration(record.durationMinutes)}
+                                    </span>
                                   </td>
                                   <td className="daily-table__content">
                                     <p className="daily-table__activity">
@@ -260,10 +278,15 @@ export default function DailySummaryPage() {
                                   key={`unmatched-${record.id}`}
                                 >
                                   <td className="daily-table__time">
-                                    {formatRecordTimeRange(
-                                      record.startTime,
-                                      record.endTime,
-                                    )}
+                                    <span className="daily-table__time-range">
+                                      {formatRecordTimeRange(
+                                        record.startTime,
+                                        record.endTime,
+                                      )}
+                                    </span>
+                                    <span className="daily-table__duration daily-table__duration--record">
+                                      实际 {formatDuration(record.durationMinutes)}
+                                    </span>
                                   </td>
                                   <td className="daily-table__content">
                                     <p className="daily-table__activity">
