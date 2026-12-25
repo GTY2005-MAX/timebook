@@ -2745,13 +2745,22 @@ async function run() {
     );
     await delay(30);
     const deletingPlanRow = await evaluate(`(() => {
-      const group = document.querySelectorAll('.plan-row-group')[1];
+      const groups = document.querySelectorAll('.plan-row-group');
+      const group = groups[1];
+      const following = groups[2];
       const style = getComputedStyle(group);
+      const followingStyle = getComputedStyle(following);
       return {
         visible: Boolean(group),
         removing: group?.classList.contains('is-removing') === true,
         animationName: style.animationName,
         animationDuration: style.animationDuration,
+        maxHeight: style.maxHeight,
+        followingShifts:
+          following?.classList.contains('is-shifting-up') === true &&
+          followingStyle.animationName === 'plan-row-shift-up' &&
+          followingStyle.animationDuration === '0.18s' &&
+          followingStyle.transform !== 'none',
         contentBlocked:
           getComputedStyle(group.closest('.plan-rows')).pointerEvents === 'none',
       };
@@ -2772,13 +2781,15 @@ async function run() {
         deletingPlanRow.visible &&
         deletingPlanRow.removing &&
         deletingPlanRow.animationName === 'plan-row-collapse' &&
-        deletingPlanRow.animationDuration === '0.15s' &&
+        deletingPlanRow.animationDuration === '0.18s' &&
+        deletingPlanRow.maxHeight === 'none' &&
+        deletingPlanRow.followingShifts &&
         deletingPlanRow.contentBlocked &&
         afterPlanDelete.firstActivity === '写方案' &&
         afterPlanDelete.lastEmpty &&
         afterPlanDelete.lastStart === '11:00' &&
         afterPlanDelete.lastEnd === '11:00',
-      '删除计划行先快速缩小再移除，并让新末行重新继承上一项结束时间',
+      '删除计划行只动画变形与透明度，后续行同步上移并在移除后保持继承',
     );
 
     await setPlanRow(1, { start: '11:10', end: '11:40' });
@@ -2849,14 +2860,25 @@ async function run() {
           addBox.bottom <= scrollBox.bottom + 1,
       };
     })()`);
-    await waitFor(`(() => {
+    await delay(450);
+    const finalPlanScroll = await evaluate(`(() => {
       const scroller = document.querySelector('.plan-editor-scroll');
       const add = document.querySelectorAll('.plan-row-group')[3]?.querySelector('.plan-row__add');
       const addBox = add?.getBoundingClientRect();
       const scrollBox = scroller.getBoundingClientRect();
-      return scroller.scrollTop > 0 && Boolean(addBox) &&
-        addBox.top >= scrollBox.top - 1 && addBox.bottom <= scrollBox.bottom + 1;
-    })()`, '新增计划后未向下滚动显示唯一加号');
+      return {
+        scrollTop: scroller.scrollTop,
+        scrollTopLimit: scroller.scrollHeight - scroller.clientHeight,
+        scrollBox: { top: scrollBox.top, bottom: scrollBox.bottom },
+        addBox: addBox ? { top: addBox.top, bottom: addBox.bottom } : null,
+        visible: Boolean(addBox) &&
+          addBox.top >= scrollBox.top - 1 &&
+          addBox.bottom <= scrollBox.bottom + 1,
+      };
+    })()`);
+    if (!(finalPlanScroll.scrollTop > 0 && finalPlanScroll.visible)) {
+      throw new Error(`新增计划后未向下滚动显示唯一加号：${JSON.stringify(finalPlanScroll)}`);
+    }
     check(
       scrollingPlanAdd.scrollTop > 0 &&
         scrollingPlanAdd.entering &&

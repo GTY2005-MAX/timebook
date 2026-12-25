@@ -72,7 +72,7 @@ export default function PlanPage() {
   const [pendingDate, setPendingDate] = useState<string | null>(null);
   const [clearOpen, setClearOpen] = useState(false);
   const [entering, setEntering] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<{ id: string; height: number } | null>(null);
+  const [removing, setRemoving] = useState<{ id: string; shift: number } | null>(null);
   const [notice, setNotice] = useState('');
   const noticeTimer = useRef<number | null>(null);
   const clearRef = useRef<HTMLButtonElement>(null);
@@ -107,8 +107,22 @@ export default function PlanPage() {
     const frame = window.requestAnimationFrame(() => {
       const group = document.getElementById(`plan-row-group-${entering}`);
       const add = group?.querySelector<HTMLElement>('.plan-row__add');
-      add?.scrollIntoView({
-        block: 'nearest',
+      const scroller = group?.closest('.plan-editor-scroll');
+      if (!add || !(scroller instanceof HTMLElement)) return;
+      const addBox = add.getBoundingClientRect();
+      const scrollBox = scroller.getBoundingClientRect();
+      const margin = 8;
+      let target = scroller.scrollTop;
+      if (addBox.bottom > scrollBox.bottom - margin) {
+        target += addBox.bottom - scrollBox.bottom + margin;
+      } else if (addBox.top < scrollBox.top + margin) {
+        target -= scrollBox.top - addBox.top + margin;
+      }
+      const maxScroll = scroller.scrollHeight - scroller.clientHeight;
+      target = Math.max(0, Math.min(maxScroll, target));
+      if (target === scroller.scrollTop) return;
+      scroller.scrollTo({
+        top: target,
         behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
           ? 'auto'
           : 'smooth',
@@ -170,7 +184,12 @@ export default function PlanPage() {
   function remove(id: string) {
     if (removing) return;
     const group = document.getElementById(`plan-row-group-${id}`);
-    setRemoving({ id, height: group?.getBoundingClientRect().height ?? 0 });
+    const rowsElement = group?.closest('.plan-rows');
+    const gap = rowsElement
+      ? Number.parseFloat(getComputedStyle(rowsElement).rowGap) || 0
+      : 0;
+    const height = group?.getBoundingClientRect().height ?? 0;
+    setRemoving({ id, shift: -(height + gap) });
     if (entering === id) setEntering(null);
   }
 
@@ -253,6 +272,9 @@ export default function PlanPage() {
   }
 
   const active = rows.find((row) => row.id === activeId) ?? rows[rows.length - 1];
+  const removingIndex = removing
+    ? rows.findIndex((row) => row.id === removing.id)
+    : -1;
 
   return (
     <section className="page-content plan-page" aria-labelledby="plan-title">
@@ -284,16 +306,19 @@ export default function PlanPage() {
         <div className={`plan-rows${removing ? ' is-removing' : ''}`}>
           {rows.map((row, index) => {
             const error = errors[row.id];
+            const shiftsUp = removingIndex >= 0 && index > removingIndex;
             return (
               <div
                 id={`plan-row-group-${row.id}`}
                 className={`plan-row-group${
                   removing?.id === row.id ? ' is-removing' : ''
+                }${
+                  shiftsUp ? ' is-shifting-up' : ''
                 }`}
                 key={row.id}
-                style={removing?.id === row.id
+                style={shiftsUp && removing
                   ? ({
-                      '--plan-row-height': `${removing.height}px`,
+                      '--plan-row-shift': `${removing.shift}px`,
                     } as CSSProperties)
                   : undefined}
                 onFocus={() => setActiveId(row.id)}
