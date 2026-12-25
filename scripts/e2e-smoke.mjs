@@ -2766,10 +2766,12 @@ async function run() {
         ) &&
           durationStyle.alignItems === 'center' &&
           durationStyle.justifyContent === 'center' &&
-          Math.abs(
+          (() => {
+            const offset =
             (durationBounds.left + durationBounds.right) / 2 -
-              (timeCellBounds.left + timeCellBounds.right) / 2,
-          ) <= 1 &&
+              (timeCellBounds.left + timeCellBounds.right) / 2;
+            return offset >= 2 && offset <= 4;
+          })() &&
           Math.abs(
             (durationBounds.top + durationBounds.bottom) / 2 -
               (timeRangeBounds.bottom + timeCellBounds.bottom) / 2,
@@ -2828,7 +2830,7 @@ async function run() {
         mergedSummary.noAggregate &&
         mergedSummary.outerSolid === 'solid' &&
         mergedSummary.dashedSeparator === 'dashed',
-      '总结时长去掉文字标签后在空白区横纵居中且保持深金色',
+      '总结时长去掉文字标签后纵向居中并向右微调 3px 达到视觉居中',
     );
 
     await evaluate(`(() => {

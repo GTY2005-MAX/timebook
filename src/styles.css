@@ -1449,6 +1449,7 @@ select:disabled {
   letter-spacing: 0.01em;
   line-height: 1.3;
   white-space: nowrap;
+  transform: translateX(3px);
 }
 
 .daily-table__content {
