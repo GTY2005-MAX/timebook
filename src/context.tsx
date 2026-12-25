@@ -1,12 +1,19 @@
 import { createContext, useContext } from 'react';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
-import type { Habit, TimeRecord } from './types';
+import type { DailyPlan, Habit, TimeRecord } from './types';
 
 interface TimebookContextValue {
   records: TimeRecord[];
   setRecords: Dispatch<SetStateAction<TimeRecord[]>>;
   habits: Habit[];
   setHabits: Dispatch<SetStateAction<Habit[]>>;
+  planHabits: Habit[];
+  setPlanHabits: Dispatch<SetStateAction<Habit[]>>;
+  plans: DailyPlan[];
+  setPlans: Dispatch<SetStateAction<DailyPlan[]>>;
+  planIsDirty: boolean;
+  setPlanIsDirty: Dispatch<SetStateAction<boolean>>;
+  discardPlanRequest: number;
 }
 
 const TimebookContext = createContext<TimebookContextValue | null>(null);

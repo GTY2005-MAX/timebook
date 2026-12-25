@@ -1,16 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
-import { NavLink } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import ConfirmDialog from './components/ConfirmDialog';
 import RecordTransferControl from './components/RecordTransferControl';
 import { TimebookProvider } from './context';
 import { useSwipePages } from './hooks/useSwipePages';
 import DailySummaryPage from './pages/DailySummaryPage';
+import PlanPage from './pages/PlanPage';
 import RecordsPage from './pages/RecordsPage';
 import TimerPage from './pages/TimerPage';
 import {
   readHabits,
+  readPlanHabits,
+  readPlans,
   readRecords,
   writeHabits,
+  writePlanHabits,
+  writePlans,
   writeRecords,
 } from './lib/storage';
 
@@ -41,9 +47,32 @@ function PagePanel({ active, children }: PagePanelProps) {
 }
 
 export default function App() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const [records, setRecords] = useState(readRecords);
   const [habits, setHabits] = useState(readHabits);
-  const { activeIndex, pageRef, trackRef, trackStyle } = useSwipePages();
+  const [plans, setPlans] = useState(readPlans);
+  const [planHabits, setPlanHabits] = useState(readPlanHabits);
+  const [planIsDirty, setPlanIsDirty] = useState(false);
+  const [discardPlanRequest, setDiscardPlanRequest] = useState(0);
+  const [pendingPath, setPendingPath] = useState<string | null>(null);
+
+  const requestNavigation = useCallback(
+    (targetPath: string) => {
+      if (
+        location.pathname === '/plans' &&
+        targetPath !== '/plans' &&
+        planIsDirty
+      ) {
+        setPendingPath(targetPath);
+        return false;
+      }
+      return true;
+    },
+    [location.pathname, planIsDirty],
+  );
+  const { activeIndex, pageRef, trackRef, trackStyle } =
+    useSwipePages(requestNavigation);
 
   useEffect(() => {
     writeRecords(records);
@@ -53,14 +82,57 @@ export default function App() {
     writeHabits(habits);
   }, [habits]);
 
+  useEffect(() => {
+    writePlans(plans);
+  }, [plans]);
+
+  useEffect(() => {
+    writePlanHabits(planHabits);
+  }, [planHabits]);
+
+  function handleNavClick(
+    event: ReactMouseEvent<HTMLAnchorElement>,
+    targetPath: string,
+  ) {
+    if (!requestNavigation(targetPath)) {
+      event.preventDefault();
+    }
+  }
+
+  function confirmLeavePlan() {
+    if (!pendingPath) return;
+    const target = pendingPath;
+    setPendingPath(null);
+    setPlanIsDirty(false);
+    setDiscardPlanRequest((current) => current + 1);
+    navigate(target);
+  }
+
   return (
     <TimebookProvider
-      value={{ records, setRecords, habits, setHabits }}
+      value={{
+        records,
+        setRecords,
+        habits,
+        setHabits,
+        plans,
+        setPlans,
+        planHabits,
+        setPlanHabits,
+        planIsDirty,
+        setPlanIsDirty,
+        discardPlanRequest,
+      }}
     >
       <div className="app">
         <header className="site-header">
           <div className="site-header__inner">
-            <NavLink className="brand" to="/" aria-label="计时本首页">
+            <NavLink
+              className="brand"
+              to="/"
+              aria-label="计时本首页"
+              onClick={(event) => handleNavClick(event, '/')}
+            >
               计时本
             </NavLink>
             <RecordTransferControl />
@@ -75,6 +147,7 @@ export default function App() {
                 }
                 to="/"
                 end
+                onClick={(event) => handleNavClick(event, '/')}
               >
                 事项
               </NavLink>
@@ -82,7 +155,17 @@ export default function App() {
                 className={({ isActive }) =>
                   `site-nav__link${isActive ? ' is-active' : ''}`
                 }
+                to="/plans"
+                onClick={(event) => handleNavClick(event, '/plans')}
+              >
+                计划
+              </NavLink>
+              <NavLink
+                className={({ isActive }) =>
+                  `site-nav__link${isActive ? ' is-active' : ''}`
+                }
                 to="/records"
+                onClick={(event) => handleNavClick(event, '/records')}
               >
                 记录
               </NavLink>
@@ -91,6 +174,7 @@ export default function App() {
                   `site-nav__link${isActive ? ' is-active' : ''}`
                 }
                 to="/summary"
+                onClick={(event) => handleNavClick(event, '/summary')}
               >
                 总结
               </NavLink>
@@ -103,14 +187,26 @@ export default function App() {
               <TimerPage />
             </PagePanel>
             <PagePanel active={activeIndex === 1}>
-              <RecordsPage />
+              <PlanPage />
             </PagePanel>
             <PagePanel active={activeIndex === 2}>
+              <RecordsPage />
+            </PagePanel>
+            <PagePanel active={activeIndex === 3}>
               <DailySummaryPage />
             </PagePanel>
           </div>
         </main>
       </div>
+      {pendingPath && (
+        <ConfirmDialog
+          message="计划尚未保存，确定放弃这些修改吗？"
+          cancelLabel="继续编辑"
+          confirmLabel="放弃修改"
+          onCancel={() => setPendingPath(null)}
+          onConfirm={confirmLeavePlan}
+        />
+      )}
     </TimebookProvider>
   );
 }

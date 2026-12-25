@@ -15,8 +15,10 @@
 - 当前日期自动匹配当天并显示为中文年月日，点击日期可手动调整；计时只需填写起止时分
 - “做了什么事情”和“具体做法”支持自由输入，也可点击常做事项按钮同时填入
 - 管理常做事项：新增、编辑事项名称与默认具体做法、去重和确认删除
+- 独立“计划”页面：按日期逐行编写时间、事项和具体做法，自动追加空行，并拥有与事项页分开的常用事项库
+- 计划保存后自动进入总结页，与匹配的时间记录按“上计划、下记录”的实线分组合并展示
 - 按开始时间倒序查看全部记录，支持确认删除
-- 每日总结按日期生成手风琴按钮，展开后以两列表格查看当天时间线与具体做法
+- 每日总结按日期生成手风琴按钮，分别显示计划与记录数量，展开后以两列表格查看计划及匹配记录
 - 页面固定在视口内，常做事项、记录与每日总结分别在独立的大框中上下滚动
 - 支持横向跟手滑动切换页面，并保护输入区点击和纵向滚动
 - 导出全部记录为 Markdown、Text、独立 HTML 或可再次导入的 JSON 备份
@@ -130,6 +132,8 @@ timebook-backup-2026-03-14.json
 
 - 记录：`timebook.records.v1`
 - 常做事项：`timebook.habits.v1`
+- 每日计划：`timebook.plans.v1`
+- 计划页常用事项：`timebook.planHabits.v1`
 - 首次打开时同步从 `localStorage` 读取；内容不是有效 JSON 或不是数组时回退为空数组。
 - 删除常做事项只删除选项，不会改动当前输入或历史记录中已经保存的事项名称与具体做法。
 - 旧版常做事项缺少 `detail` 字段时自动按空字符串读取，不会丢失已有事项。
@@ -142,6 +146,8 @@ timebook-backup-2026-03-14.json
 src/
   components/
     RecordTransferControl.tsx  # 全局导入与导出入口及居中弹窗
+    HabitTemplatePicker.tsx    # 可复用的模板按钮与新增/编辑弹层
+    ConfirmDialog.tsx           # 未保存计划的离开确认
   context.tsx        # 全局记录与事项状态
   lib/
     export.ts        # Markdown、Text、HTML、JSON 备份生成与下载
@@ -150,6 +156,7 @@ src/
     time.ts          # 原生 Date 时间计算与格式化
   pages/
     TimerPage.tsx    # /
+    PlanPage.tsx     # /plans
     HabitsPage.tsx   # /habits
     RecordsPage.tsx  # /records
     DailySummaryPage.tsx  # /summary

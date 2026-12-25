@@ -1,0 +1,459 @@
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useLocation } from 'react-router-dom';
+import ConfirmDialog from '../components/ConfirmDialog';
+import HabitTemplatePicker from '../components/HabitTemplatePicker';
+import type { HabitTemplateLabels } from '../components/HabitTemplatePicker';
+import Toast from '../components/Toast';
+import { useTimebook } from '../context';
+import { createId } from '../lib/storage';
+import {
+  calculateClockDurationMinutes,
+  formatDateValue,
+  parseDateValue,
+  toDateStamp,
+} from '../lib/time';
+import type { DailyPlan, Habit, PlanItem } from '../types';
+
+const PLAN_TEMPLATE_LABELS: HabitTemplateLabels = {
+  addAction: '添加常用事项',
+  addTitle: '添加常用事项',
+  addSheetTitle: '添加常用事项',
+  editSheetTitle: '编辑常用事项',
+  deleteSheetTitle: '删除常用事项？',
+  deleteCopy: (name) => `确定删除“${name}”吗？已有计划不会受影响。`,
+};
+
+function emptyRow(): PlanItem {
+  return {
+    id: createId(),
+    startTime: '',
+    endTime: '',
+    activity: '',
+    detail: '',
+  };
+}
+
+function rowsFromPlan(plan?: DailyPlan): PlanItem[] {
+  return [
+    ...(plan?.items.map((item) => ({ ...item })) ?? []),
+    emptyRow(),
+  ];
+}
+
+function rowIsEmpty(row: PlanItem): boolean {
+  return (
+    !row.startTime &&
+    !row.endTime &&
+    !row.activity.trim() &&
+    !row.detail.trim()
+  );
+}
+
+function rowCanAutoAppend(row: PlanItem): boolean {
+  const duration = calculateClockDurationMinutes(
+    row.startTime,
+    row.endTime,
+  );
+  return duration !== null && duration >= 0 && Boolean(row.activity.trim());
+}
+
+function planSignature(items: PlanItem[]): string {
+  return JSON.stringify(
+    items
+      .filter((item) => !rowIsEmpty(item))
+      .map((item) => [
+        item.startTime,
+        item.endTime,
+        item.activity.trim(),
+        item.detail.trim(),
+      ]),
+  );
+}
+
+export default function PlanPage() {
+  const location = useLocation();
+  const {
+    plans,
+    setPlans,
+    planHabits,
+    setPlanHabits,
+    setPlanIsDirty,
+    discardPlanRequest,
+  } = useTimebook();
+  const [initialState] = useState(() => {
+    const date = toDateStamp(new Date());
+    const rows = rowsFromPlan(plans.find((plan) => plan.date === date));
+    return { date, rows };
+  });
+  const [selectedDate, setSelectedDate] = useState(initialState.date);
+  const [rows, setRows] = useState<PlanItem[]>(initialState.rows);
+  const [activeRowId, setActiveRowId] = useState(
+    initialState.rows[initialState.rows.length - 1]?.id ?? '',
+  );
+  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
+  const [pendingDate, setPendingDate] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+  const noticeTimerRef = useRef<number | null>(null);
+  const lastDiscardRequest = useRef(discardPlanRequest);
+  const isPlanRoute = location.pathname === '/plans';
+
+  const savedPlan = useMemo(
+    () => plans.find((plan) => plan.date === selectedDate),
+    [plans, selectedDate],
+  );
+  const draftSignature = useMemo(() => planSignature(rows), [rows]);
+  const savedSignature = useMemo(
+    () => planSignature(savedPlan?.items ?? []),
+    [savedPlan],
+  );
+  const hasUnsavedChanges = draftSignature !== savedSignature;
+
+  useEffect(() => {
+    setPlanIsDirty(isPlanRoute && hasUnsavedChanges);
+  }, [hasUnsavedChanges, isPlanRoute, setPlanIsDirty]);
+
+  useEffect(() => {
+    return () => setPlanIsDirty(false);
+  }, [setPlanIsDirty]);
+
+  useEffect(() => {
+    return () => {
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isPlanRoute || !hasUnsavedChanges) return;
+
+    function handleBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedChanges, isPlanRoute]);
+
+  useEffect(() => {
+    if (rows.length > 0 && !rowCanAutoAppend(rows[rows.length - 1])) {
+      return;
+    }
+    const nextRow = emptyRow();
+    setRows((current) =>
+      current.length > 0 &&
+      rowCanAutoAppend(current[current.length - 1])
+        ? [...current, nextRow]
+        : current,
+    );
+  }, [rows]);
+
+  useEffect(() => {
+    if (discardPlanRequest === lastDiscardRequest.current) return;
+    lastDiscardRequest.current = discardPlanRequest;
+    const nextRows = rowsFromPlan(
+      plans.find((plan) => plan.date === selectedDate),
+    );
+    setRows(nextRows);
+    setActiveRowId(nextRows[nextRows.length - 1]?.id ?? '');
+    setRowErrors({});
+  }, [discardPlanRequest, plans, selectedDate]);
+
+  function showNotice(message: string) {
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    setNotice(message);
+    noticeTimerRef.current = window.setTimeout(() => {
+      setNotice('');
+      noticeTimerRef.current = null;
+    }, 2_400);
+  }
+
+  function switchDate(date: string) {
+    const nextRows = rowsFromPlan(
+      plans.find((plan) => plan.date === date),
+    );
+    setSelectedDate(date);
+    setRows(nextRows);
+    setActiveRowId(nextRows[nextRows.length - 1]?.id ?? '');
+    setRowErrors({});
+    setPendingDate(null);
+    setPlanIsDirty(false);
+  }
+
+  function requestDateChange(date: string) {
+    if (!parseDateValue(date) || date === selectedDate) return;
+    if (hasUnsavedChanges) {
+      setPendingDate(date);
+    } else {
+      switchDate(date);
+    }
+  }
+
+  function updateRow(rowId: string, patch: Partial<PlanItem>) {
+    setRows((current) =>
+      current.map((row) =>
+        row.id === rowId ? { ...row, ...patch } : row,
+      ),
+    );
+    setRowErrors((current) => {
+      if (!current[rowId]) return current;
+      const next = { ...current };
+      delete next[rowId];
+      return next;
+    });
+  }
+
+  function removeRow(rowId: string) {
+    const index = rows.findIndex((row) => row.id === rowId);
+    const remaining = rows.filter((row) => row.id !== rowId);
+    const nextRows = remaining.length > 0 ? remaining : [emptyRow()];
+    setRows(nextRows);
+    if (activeRowId === rowId) {
+      const fallback =
+        nextRows[Math.min(Math.max(index, 0), nextRows.length - 1)];
+      setActiveRowId(fallback.id);
+    }
+    setRowErrors((current) => {
+      const next = { ...current };
+      delete next[rowId];
+      return next;
+    });
+  }
+
+  function applyTemplate(habit: Habit) {
+    const target =
+      rows.find((row) => row.id === activeRowId) ??
+      rows[rows.length - 1];
+    if (!target) return;
+    updateRow(target.id, {
+      activity: habit.name,
+      detail: habit.detail ?? '',
+    });
+  }
+
+  function savePlan() {
+    const errors: Record<string, string> = {};
+    const items: PlanItem[] = [];
+
+    for (const row of rows) {
+      if (rowIsEmpty(row)) continue;
+
+      const duration = calculateClockDurationMinutes(
+        row.startTime,
+        row.endTime,
+      );
+      if (duration === null) {
+        errors[row.id] = '请选择完整的开始时间和结束时间';
+        continue;
+      }
+      if (duration < 0) {
+        errors[row.id] = '结束时间不能早于开始时间';
+        continue;
+      }
+      const activity = row.activity.trim();
+      if (!activity) {
+        errors[row.id] = '请填写做了什么事情';
+        continue;
+      }
+
+      items.push({
+        id: row.id,
+        startTime: row.startTime,
+        endTime: row.endTime,
+        activity,
+        detail: row.detail.trim(),
+      });
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setRowErrors(errors);
+      return;
+    }
+
+    setPlans((current) => {
+      const withoutDate = current.filter(
+        (plan) => plan.date !== selectedDate,
+      );
+      if (items.length === 0) return withoutDate;
+      return [
+        ...withoutDate,
+        {
+          date: selectedDate,
+          items,
+          updatedAt: new Date().toISOString(),
+        },
+      ];
+    });
+
+    const nextRows = [...items, emptyRow()];
+    setRows(nextRows);
+    setActiveRowId(nextRows[nextRows.length - 1]?.id ?? '');
+    setRowErrors({});
+    setPlanIsDirty(false);
+    showNotice(items.length > 0 ? '计划已保存' : '计划已清空');
+  }
+
+  const activeRow =
+    rows.find((row) => row.id === activeRowId) ??
+    rows[rows.length - 1];
+
+  return (
+    <section className="page-content plan-page" aria-labelledby="plan-title">
+      <h1 id="plan-title" className="sr-only">
+        每日计划
+      </h1>
+
+      <div className="plan-date-bar card">
+        <label className="current-date-control">
+          <span className="current-date-control__prefix">当前日期：</span>
+          <span className="current-date-control__value">
+            {formatDateValue(selectedDate)}
+          </span>
+          <input
+            className="current-date-control__input"
+            type="date"
+            value={selectedDate}
+            aria-label="选择计划日期"
+            onChange={(event) => requestDateChange(event.target.value)}
+          />
+        </label>
+      </div>
+
+      <div className="plan-template-bar card">
+        <h2 className="sr-only">常用事项</h2>
+        <HabitTemplatePicker
+          items={planHabits}
+          setItems={setPlanHabits}
+          selectedValue={activeRow?.activity ?? ''}
+          onApply={applyTemplate}
+          labels={PLAN_TEMPLATE_LABELS}
+        />
+      </div>
+
+      <div className="scroll-box plan-editor-scroll">
+        <div className="plan-rows">
+          {rows.map((row, index) => {
+            const error = rowErrors[row.id];
+            const isActive = activeRow?.id === row.id;
+            return (
+              <article
+                className={`plan-row card${isActive ? ' is-active' : ''}`}
+                key={row.id}
+                onFocus={() => setActiveRowId(row.id)}
+              >
+                <div className="plan-row__times">
+                  <label className="sr-only" htmlFor={`${row.id}-start`}>
+                    第 {index + 1} 行开始时间
+                  </label>
+                  <input
+                    id={`${row.id}-start`}
+                    type="time"
+                    step={60}
+                    value={row.startTime}
+                    aria-invalid={Boolean(error)}
+                    onChange={(event) =>
+                      updateRow(row.id, {
+                        startTime: event.target.value,
+                      })
+                    }
+                  />
+                  <span aria-hidden="true">-</span>
+                  <label className="sr-only" htmlFor={`${row.id}-end`}>
+                    第 {index + 1} 行结束时间
+                  </label>
+                  <input
+                    id={`${row.id}-end`}
+                    type="time"
+                    step={60}
+                    value={row.endTime}
+                    aria-invalid={Boolean(error)}
+                    onChange={(event) =>
+                      updateRow(row.id, {
+                        endTime: event.target.value,
+                      })
+                    }
+                  />
+                </div>
+                <div className="plan-row__content">
+                  <label className="sr-only" htmlFor={`${row.id}-activity`}>
+                    第 {index + 1} 行做了什么事情
+                  </label>
+                  <input
+                    id={`${row.id}-activity`}
+                    type="text"
+                    value={row.activity}
+                    maxLength={80}
+                    placeholder="做了什么事情"
+                    onChange={(event) =>
+                      updateRow(row.id, {
+                        activity: event.target.value,
+                      })
+                    }
+                  />
+                  <label className="sr-only" htmlFor={`${row.id}-detail`}>
+                    第 {index + 1} 行具体怎么做
+                  </label>
+                  <textarea
+                    id={`${row.id}-detail`}
+                    className="plan-row__detail"
+                    value={row.detail}
+                    rows={2}
+                    placeholder="具体怎么做"
+                    onChange={(event) =>
+                      updateRow(row.id, {
+                        detail: event.target.value,
+                      })
+                    }
+                  />
+                </div>
+                <button
+                  className="button button--danger button--small plan-row__delete"
+                  type="button"
+                  aria-label={`删除第 ${index + 1} 行计划`}
+                  onClick={() => removeRow(row.id)}
+                >
+                  删除
+                </button>
+                {error && (
+                  <p className="form-error plan-row__error" role="alert">
+                    {error}
+                  </p>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="plan-save-bar">
+        <button
+          className="button button--primary button--wide-mobile"
+          type="button"
+          onClick={savePlan}
+        >
+          保存
+        </button>
+      </div>
+
+      {pendingDate && (
+        <ConfirmDialog
+          message="计划尚未保存，确定放弃这些修改吗？"
+          cancelLabel="继续编辑"
+          confirmLabel="放弃修改"
+          onCancel={() => setPendingDate(null)}
+          onConfirm={() => switchDate(pendingDate)}
+        />
+      )}
+
+      {notice && <Toast>{notice}</Toast>}
+    </section>
+  );
+}

@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 export const SWIPE_ROUTES = [
   '/',
+  '/plans',
   '/records',
   '/summary',
 ] as const;
@@ -20,7 +21,9 @@ interface SwipeGesture {
   offset: number;
 }
 
-export function useSwipePages() {
+export function useSwipePages(
+  beforeNavigate?: (path: (typeof SWIPE_ROUTES)[number]) => boolean,
+) {
   const location = useLocation();
   const navigate = useNavigate();
   const pageRef = useRef<HTMLElement>(null);
@@ -159,7 +162,12 @@ export function useSwipePages() {
       }, 80);
       trackElement.classList.remove('is-dragging');
       if (shouldSwitch) {
-        navigate(SWIPE_ROUTES[nextIndex]);
+        const nextRoute = SWIPE_ROUTES[nextIndex];
+        if (beforeNavigate && !beforeNavigate(nextRoute)) {
+          resetPosition();
+        } else {
+          navigate(nextRoute);
+        }
       } else {
         resetPosition();
       }
@@ -182,7 +190,7 @@ export function useSwipePages() {
       page.removeEventListener('pointerup', handlePointerUp);
       page.removeEventListener('pointercancel', handlePointerCancel);
     };
-  }, [activeIndex, navigate, routeIndex]);
+  }, [activeIndex, beforeNavigate, navigate, routeIndex]);
 
   const trackStyle: CSSProperties = {
     transform: `translate3d(-${activeIndex * 100}%, 0, 0)`,

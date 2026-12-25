@@ -1,7 +1,10 @@
-import type { Habit, TimeRecord } from '../types';
+import type { DailyPlan, Habit, PlanItem, TimeRecord } from '../types';
+import { parseDateValue } from './time';
 
 export const RECORDS_KEY = 'timebook.records.v1';
 export const HABITS_KEY = 'timebook.habits.v1';
+export const PLANS_KEY = 'timebook.plans.v1';
+export const PLAN_HABITS_KEY = 'timebook.planHabits.v1';
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -39,6 +42,56 @@ function normalizeHabit(value: unknown): Habit | null {
     detail: typeof value.detail === 'string' ? value.detail : '',
     createdAt: value.createdAt,
   };
+}
+
+function normalizePlanItem(value: unknown): PlanItem | null {
+  if (!isObject(value)) return null;
+
+  const { id, startTime, endTime, activity, detail } = value;
+  if (
+    typeof id !== 'string' ||
+    !id ||
+    typeof startTime !== 'string' ||
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(startTime) ||
+    typeof endTime !== 'string' ||
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime) ||
+    typeof activity !== 'string' ||
+    !activity.trim() ||
+    typeof detail !== 'string'
+  ) {
+    return null;
+  }
+
+  const startMinutes =
+    Number(startTime.slice(0, 2)) * 60 +
+    Number(startTime.slice(3, 5));
+  const endMinutes =
+    Number(endTime.slice(0, 2)) * 60 +
+    Number(endTime.slice(3, 5));
+  if (endMinutes < startMinutes) return null;
+
+  return { id, startTime, endTime, activity, detail };
+}
+
+function normalizePlan(value: unknown): DailyPlan | null {
+  if (!isObject(value)) return null;
+
+  const { date, items, updatedAt } = value;
+  if (
+    typeof date !== 'string' ||
+    !parseDateValue(date) ||
+    !Array.isArray(items) ||
+    typeof updatedAt !== 'string'
+  ) {
+    return null;
+  }
+
+  const normalizedItems = items
+    .map(normalizePlanItem)
+    .filter((item): item is PlanItem => item !== null);
+  if (normalizedItems.length === 0) return null;
+
+  return { date, items: normalizedItems, updatedAt };
 }
 
 function readCollection<T>(
@@ -91,6 +144,47 @@ export function readHabits(): Habit[] {
 
 export function writeHabits(habits: Habit[]): void {
   writeCollection(HABITS_KEY, habits);
+}
+
+export function readPlanHabits(): Habit[] {
+  try {
+    const raw = window.localStorage.getItem(PLAN_HABITS_KEY);
+    if (!raw) return [];
+
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map(normalizeHabit)
+      .filter((habit): habit is Habit => habit !== null);
+  } catch {
+    return [];
+  }
+}
+
+export function writePlanHabits(habits: Habit[]): void {
+  writeCollection(PLAN_HABITS_KEY, habits);
+}
+
+export function readPlans(): DailyPlan[] {
+  try {
+    const raw = window.localStorage.getItem(PLANS_KEY);
+    if (!raw) return [];
+
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const plans = new Map<string, DailyPlan>();
+    for (const value of parsed) {
+      const plan = normalizePlan(value);
+      if (plan) plans.set(plan.date, plan);
+    }
+    return [...plans.values()];
+  } catch {
+    return [];
+  }
+}
+
+export function writePlans(plans: DailyPlan[]): void {
+  writeCollection(PLANS_KEY, plans);
 }
 
 export function createId(): string {

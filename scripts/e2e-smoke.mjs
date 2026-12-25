@@ -321,7 +321,7 @@ async function run() {
       const transferTrigger = document.querySelector('.record-transfer-trigger');
       const transferBounds = transferTrigger?.getBoundingClientRect();
       const activeHeading = document.querySelector('.page-panel[data-active="true"] h1');
-      const addHabitButton = document.querySelector('.habit-add');
+      const addHabitButton = document.querySelector('.timer-page .habit-add');
       const addHabitPlus = addHabitButton?.querySelector('span');
       const currentDate = new Date();
       const expectedDateValue = [
@@ -346,7 +346,7 @@ async function run() {
         durationPanelLabel: durationPanel?.getAttribute('aria-label'),
         manageHabitsLinkRemoved: ![...document.querySelectorAll('a')].some((link) => link.textContent?.trim() === '管理常做事项'),
         oldHabitHelperRemoved: !document.querySelector('#activity-help') && ![...document.querySelectorAll('a')].some((link) => link.textContent?.trim() === '添加常做事项'),
-        emptyHabitPicks: document.querySelectorAll('.habit-pick').length === 0,
+        emptyHabitPicks: document.querySelectorAll('.timer-page .habit-pick').length === 0,
         addHabitButton: {
           ariaLabel: addHabitButton?.getAttribute('aria-label'),
           text: addHabitButton?.textContent?.trim(),
@@ -588,8 +588,8 @@ async function run() {
     );
     check(
       JSON.stringify(initial.nav) ===
-        JSON.stringify(['事项', '记录', '总结']),
-      '底部导航仅保留事项、记录、总结三个入口',
+        JSON.stringify(['事项', '计划', '记录', '总结']),
+      '底部导航按事项、计划、记录、总结排列',
     );
     check(
       initial.navFixed &&
@@ -663,12 +663,12 @@ async function run() {
     check(
       oldHabitsRoute.hash === '#/' &&
         oldHabitsRoute.oldPageAbsent &&
-        oldHabitsRoute.navCount === 3 &&
-        oldHabitsRoute.panelCount === 3,
-      '常做事项页已从路由、页面面板和底部导航中移除，旧地址自动回退',
+        oldHabitsRoute.navCount === 4 &&
+        oldHabitsRoute.panelCount === 4,
+      '常做事项页已移除，主导航和页面面板已加入计划页',
     );
 
-    await evaluate("document.querySelector('.habit-add').click()");
+    await evaluate("document.querySelector('.timer-page .habit-add').click()");
     await waitFor(
       "Boolean(document.querySelector('.habit-sheet[role=\"dialog\"]'))",
       '未弹出添加常做事项底部弹层',
@@ -730,7 +730,7 @@ async function run() {
     }
 
     async function openAddHabitSheet() {
-      await evaluate("document.querySelector('.habit-add').click()");
+      await evaluate("document.querySelector('.timer-page .habit-add').click()");
       await waitFor(
         "Boolean(document.querySelector('.habit-sheet'))",
         '未再次打开添加常做事项弹层',
@@ -750,7 +750,7 @@ async function run() {
       activity: document.querySelector('#activity')?.value,
       detail: document.querySelector('#detail')?.value,
       focusedAdd: document.activeElement?.classList.contains('habit-add'),
-      names: [...document.querySelectorAll('.habit-pick')].map((item) => item.textContent?.trim()),
+      names: [...document.querySelectorAll('.timer-page .habit-pick')].map((item) => item.textContent?.trim()),
       stored: JSON.parse(localStorage.getItem('timebook.habits.v1') || '[]'),
     })`);
     check(
@@ -781,7 +781,7 @@ async function run() {
     await waitFor("!document.querySelector('.habit-sheet')", '取消后弹层未关闭');
 
     const habitsAfterAdd = await evaluate(`(() => {
-      const buttons = [...document.querySelectorAll('.habit-picks > button')];
+      const buttons = [...document.querySelectorAll('.timer-page .habit-picks > button')];
       return {
         names: buttons.slice(0, -1).map((node) => node.textContent?.trim()),
         lastIsAdd: buttons.at(-1)?.classList.contains('habit-add'),
@@ -805,7 +805,7 @@ async function run() {
 
     async function longPressHabit(name, pointerType = 'touch') {
       await evaluate(`(() => {
-        const button = [...document.querySelectorAll('.habit-pick')]
+        const button = [...document.querySelectorAll('.timer-page .habit-pick')]
           .find((item) => item.textContent?.trim() === ${JSON.stringify(name)});
         const init = {
           bubbles: true,
@@ -827,7 +827,7 @@ async function run() {
         '长按常做事项后未弹出管理弹层',
       );
       await evaluate(`(() => {
-        const button = [...document.querySelectorAll('.habit-pick')]
+        const button = [...document.querySelectorAll('.timer-page .habit-pick')]
           .find((item) => item.textContent?.trim() === ${JSON.stringify(name)});
         button.dispatchEvent(new PointerEvent('pointerup', {
           bubbles: true,
@@ -847,7 +847,7 @@ async function run() {
     await longPressHabit('阅读');
     const manageSheet = await evaluate(`(() => {
       const sheet = document.querySelector('.habit-sheet');
-      const button = [...document.querySelectorAll('.habit-pick')]
+      const button = [...document.querySelectorAll('.timer-page .habit-pick')]
         .find((item) => item.textContent?.trim() === '阅读');
       return {
         title: sheet?.querySelector('h2')?.textContent?.trim(),
@@ -896,7 +896,7 @@ async function run() {
     await submitHabitName('阅读资料');
     await waitFor("!document.querySelector('.habit-sheet')", '编辑保存后弹层未关闭');
     const editedHabits = await evaluate(`({
-      names: [...document.querySelectorAll('.habit-pick')].map((node) => node.textContent?.trim()),
+      names: [...document.querySelectorAll('.timer-page .habit-pick')].map((node) => node.textContent?.trim()),
       activity: document.querySelector('#activity')?.value,
       detail: document.querySelector('#detail')?.value,
       stored: JSON.parse(localStorage.getItem('timebook.habits.v1') || '[]'),
@@ -938,7 +938,7 @@ async function run() {
     );
 
     await evaluate(`(() => {
-      const button = [...document.querySelectorAll('.habit-pick')]
+      const button = [...document.querySelectorAll('.timer-page .habit-pick')]
         .find((item) => item.textContent?.trim() === '写周报');
       button.dispatchEvent(new KeyboardEvent('keydown', {
         key: 'F10',
@@ -965,7 +965,7 @@ async function run() {
       const input = document.querySelector('#activity');
       return {
         tag: input?.tagName,
-        buttons: [...document.querySelectorAll('.habit-picks > button')].map((item) => ({
+        buttons: [...document.querySelectorAll('.timer-page .habit-picks > button')].map((item) => ({
           name: item.textContent?.trim(),
           add: item.classList.contains('habit-add'),
           userSelect: getComputedStyle(item).userSelect,
@@ -1013,7 +1013,7 @@ async function run() {
           return true;
         },
       });
-      const button = [...document.querySelectorAll('.habit-pick')]
+      const button = [...document.querySelectorAll('.timer-page .habit-pick')]
         .find((item) => item.textContent?.trim() === '写周报');
       button.click();
       return new Promise((resolve) => setTimeout(() => resolve({
@@ -1031,7 +1031,7 @@ async function run() {
       '点击常做事项按钮会同时填入事项与具体做法、标记选中并触发轻微震动',
     );
     const emptyDetailPick = await evaluate(`(() => {
-      const button = [...document.querySelectorAll('.habit-pick')]
+      const button = [...document.querySelectorAll('.timer-page .habit-pick')]
         .find((item) => item.textContent?.trim() === '阅读资料');
       button.click();
       return new Promise((resolve) => setTimeout(() => resolve({
@@ -1663,7 +1663,7 @@ async function run() {
           JSON.stringify(importedSummary.dates) ===
             JSON.stringify([expectedRecordDate]) &&
             JSON.stringify(importedSummary.metas) ===
-              JSON.stringify(['1 条记录']) &&
+              JSON.stringify(['1条记录']) &&
             importedSummary.activity === '写周报（临时补充）' &&
             importedSummary.detail ===
               '<script>alert(1)</script>\n第二行 & "引用"',
@@ -1881,7 +1881,7 @@ async function run() {
         afterRecordDelete.stored === 0 &&
         afterRecordDelete.empty === '还没有记录' &&
         afterRecordDelete.summaryButtons === 0 &&
-        afterRecordDelete.summaryEmpty === '还没有记录',
+        afterRecordDelete.summaryEmpty === '还没有计划或记录',
       '删除记录后记录页与每日总结同步回到空状态',
     );
 
@@ -1893,6 +1893,7 @@ async function run() {
     });
     const mobileRoutes = [
       { hash: '#/', name: 'timer' },
+      { hash: '#/plans', name: 'plans' },
       { hash: '#/records', name: 'records' },
       { hash: '#/summary', name: 'summary' },
     ];
@@ -1900,7 +1901,7 @@ async function run() {
       await evaluate(`location.hash = ${JSON.stringify(route.hash)}`);
       await delay(340);
       const mobileLayout = await evaluate(`(() => {
-        const dateInputs = [...document.querySelectorAll('input[type="time"]')];
+        const dateInputs = [...document.querySelectorAll('.timer-page input[type="time"]')];
         const nav = document.querySelector('.site-nav');
         const brand = document.querySelector('.brand');
         const transferTrigger = document.querySelector('.record-transfer-trigger');
@@ -1954,7 +1955,7 @@ async function run() {
             const activityInput = document.querySelector('#activity');
             if (!activityInput) return true;
             const inputStyle = getComputedStyle(activityInput);
-            return [...document.querySelectorAll('.habit-pick')].every((button) => {
+            return [...document.querySelectorAll('.timer-page .habit-pick')].every((button) => {
               const buttonStyle = getComputedStyle(button);
               return button.getBoundingClientRect().height <= 34 &&
                 parseFloat(buttonStyle.fontSize) <= 12.5 &&
@@ -2051,8 +2052,8 @@ async function run() {
     );
     check(
       summaryToRecords.dragging &&
-        Math.abs(summaryToRecords.panelLefts[2] - 120) <= 2 &&
-        Math.abs(summaryToRecords.panelLefts[1] + summaryToRecords.viewport - 120) <= 2 &&
+        Math.abs(summaryToRecords.panelLefts[3] - 120) <= 2 &&
+        Math.abs(summaryToRecords.panelLefts[2] + summaryToRecords.viewport - 120) <= 2 &&
         summaryToRecords.hash === '#/summary',
       '每日总结页手指从左往右滑时，记录页从左侧跟手进入',
     );
@@ -2061,21 +2062,38 @@ async function run() {
       '松手后从每日总结页返回到记录页',
     );
 
-    const recordsToTimer = await swipe(120);
+    const recordsToPlans = await swipe(120);
     await waitFor(
-      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '时间记录'",
-      '记录页手指从左往右滑未返回计时页',
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '每日计划'",
+      '记录页手指从左往右滑未返回计划页',
     );
     check(
-      recordsToTimer.dragging &&
-        Math.abs(recordsToTimer.panelLefts[1] - 120) <= 2 &&
-        Math.abs(recordsToTimer.panelLefts[0] + recordsToTimer.viewport - 120) <= 2 &&
-        recordsToTimer.hash === '#/records',
-      '记录页手指从左往右滑时，当前页跟手右移且计时页从左侧进入',
+      recordsToPlans.dragging &&
+        Math.abs(recordsToPlans.panelLefts[2] - 120) <= 2 &&
+        Math.abs(recordsToPlans.panelLefts[1] + recordsToPlans.viewport - 120) <= 2 &&
+        recordsToPlans.hash === '#/records',
+      '记录页手指从左往右滑时，当前页跟手右移且计划页从左侧进入',
+    );
+    check(
+      (await evaluate('location.hash')) === '#/plans',
+      '松手后从记录页返回到计划页',
+    );
+
+    const plansToTimer = await swipe(120);
+    await waitFor(
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '时间记录'",
+      '计划页手指从左往右滑未返回事项页',
+    );
+    check(
+      plansToTimer.dragging &&
+        Math.abs(plansToTimer.panelLefts[1] - 120) <= 2 &&
+        Math.abs(plansToTimer.panelLefts[0] + plansToTimer.viewport - 120) <= 2 &&
+        plansToTimer.hash === '#/plans',
+      '计划页手指从左往右滑时，当前页跟手右移且事项页从左侧进入',
     );
     check(
       (await evaluate('location.hash')) === '#/',
-      '松手后从记录页返回到计时页',
+      '松手后从计划页返回到事项页',
     );
 
     const timerLeftToRightBoundary = await swipe(120);
@@ -2085,21 +2103,34 @@ async function run() {
       '计时页继续从左往右滑有阻尼并回弹，不会越界',
     );
 
-    const shortTimerToRecords = await swipe(-50);
+    const shortTimerToPlans = await swipe(-50);
+    await waitFor(
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '每日计划'",
+      '事项页短距离快速从右往左滑未进入计划页',
+    );
+    check(
+      shortTimerToPlans.dragging &&
+        Math.abs(shortTimerToPlans.panelLefts[0] + 50) <= 2 &&
+        Math.abs(shortTimerToPlans.panelLefts[1] - (shortTimerToPlans.viewport - 50)) <= 2 &&
+        shortTimerToPlans.hash === '#/',
+      '事项页手指从右往左滑时，当前页跟手左移且计划页从右侧进入',
+    );
+    check(
+      (await evaluate('location.hash')) === '#/plans',
+      '短距离快速滑动也能可靠进入计划页',
+    );
+
+    const plansToRecords = await swipe(-120);
     await waitFor(
       "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '全部记录'",
-      '计时页短距离快速从右往左滑未进入记录页',
+      '计划页手指从右往左滑未进入记录页',
     );
     check(
-      shortTimerToRecords.dragging &&
-        Math.abs(shortTimerToRecords.panelLefts[0] + 50) <= 2 &&
-        Math.abs(shortTimerToRecords.panelLefts[1] - (shortTimerToRecords.viewport - 50)) <= 2 &&
-        shortTimerToRecords.hash === '#/',
-      '计时页手指从右往左滑时，当前页跟手左移且记录页从右侧进入',
-    );
-    check(
-      (await evaluate('location.hash')) === '#/records',
-      '短距离快速滑动也能可靠进入记录页',
+      plansToRecords.dragging &&
+        Math.abs(plansToRecords.panelLefts[1] + 120) <= 2 &&
+        Math.abs(plansToRecords.panelLefts[2] - (plansToRecords.viewport - 120)) <= 2 &&
+        plansToRecords.hash === '#/plans',
+      '计划页手指从右往左滑时，当前页跟手左移且记录页从右侧进入',
     );
 
     const recordsToSummary = await swipe(-120);
@@ -2109,8 +2140,8 @@ async function run() {
     );
     check(
       recordsToSummary.dragging &&
-        Math.abs(recordsToSummary.panelLefts[1] + 120) <= 2 &&
-        Math.abs(recordsToSummary.panelLefts[2] - (recordsToSummary.viewport - 120)) <= 2 &&
+        Math.abs(recordsToSummary.panelLefts[2] + 120) <= 2 &&
+        Math.abs(recordsToSummary.panelLefts[3] - (recordsToSummary.viewport - 120)) <= 2 &&
         recordsToSummary.hash === '#/records',
       '记录页手指从右往左滑时，每日总结从右侧跟手进入',
     );
@@ -2146,35 +2177,40 @@ async function run() {
 
     await swipe(120);
     await waitFor(
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '每日计划'",
+      '记录页从左往右滑未返回计划页',
+    );
+    await swipe(120);
+    await waitFor(
       "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '时间记录'",
-      '记录页从左往右滑未返回计时页',
+      '计划页从左往右滑未返回事项页',
     );
     const textareaToRecords = await swipe(-90, 0, '#detail');
     await waitFor(
-      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '全部记录'",
-      '从文本框开始的右向左滑动未进入记录页',
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '每日计划'",
+      '从文本框开始的右向左滑动未进入计划页',
     );
     check(
       textareaToRecords.dragging &&
         textareaToRecords.hash === '#/' &&
-        (await evaluate('location.hash')) === '#/records',
+        (await evaluate('location.hash')) === '#/plans',
       '从文本框开始的横向滑动也能跟手切换，不会出现无响应',
     );
     await swipe(120);
     await waitFor(
       "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '时间记录'",
-      '记录页未返回计时页以测试快捷按钮滑动',
+      '计划页未返回事项页以测试快捷按钮滑动',
     );
     const habitToRecords = await swipe(-90, 0, '.habit-pick');
     await waitFor(
-      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '全部记录'",
-      '从常做事项按钮开始的右向左滑动未进入记录页',
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '每日计划'",
+      '从常做事项按钮开始的右向左滑动未进入计划页',
     );
     const noSheetAfterHabitSwipe = await evaluate("!document.querySelector('.habit-sheet')");
     check(
       habitToRecords.dragging &&
         habitToRecords.hash === '#/' &&
-        (await evaluate('location.hash')) === '#/records' &&
+        (await evaluate('location.hash')) === '#/plans' &&
         noSheetAfterHabitSwipe,
       '从常做事项按钮开始的横向滑动会取消长按并正常切页，不误弹管理界面',
     );
@@ -2188,7 +2224,7 @@ async function run() {
     await evaluate("location.hash = '#/'");
     await delay(340);
     const compactLayout = await evaluate(`(() => {
-      const dateInputs = [...document.querySelectorAll('input[type="time"]')];
+      const dateInputs = [...document.querySelectorAll('.timer-page input[type="time"]')];
       const panel = document.querySelector('.page-panel[data-active="true"]');
       const timerPage = document.querySelector('.timer-page');
       const form = document.querySelector('.form-stack');
@@ -2286,6 +2322,467 @@ async function run() {
     );
     await delay(30);
 
+    await evaluate("location.hash = '#/plans'");
+    await waitFor(
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '每日计划'",
+      '未进入计划页',
+    );
+    await delay(60);
+    const planInitial = await evaluate(`(() => {
+      const page = document.querySelector('.plan-page');
+      const input = page.querySelector('.current-date-control__input');
+      const chosen = new Date(input.value + 'T00:00');
+      chosen.setDate(chosen.getDate() - 1);
+      const previousDate = [
+        chosen.getFullYear(),
+        String(chosen.getMonth() + 1).padStart(2, '0'),
+        String(chosen.getDate()).padStart(2, '0'),
+      ].join('-');
+      return {
+        date: input.value,
+        dateLabel: page.querySelector('.current-date-control__value')?.textContent?.trim(),
+        previousDate,
+        rows: page.querySelectorAll('.plan-row').length,
+        templateNames: [...document.querySelectorAll('.plan-page .habit-pick')]
+          .map((button) => button.textContent?.trim()),
+        addLabel: document.querySelector('.plan-page .habit-add')?.getAttribute('aria-label'),
+        timerNames: [...document.querySelectorAll('.timer-page .habit-pick')]
+          .map((button) => button.textContent?.trim()),
+        pageScrollLocked: document.documentElement.scrollHeight <= window.innerHeight &&
+          document.body.scrollHeight <= window.innerHeight,
+      };
+    })()`);
+    check(
+      planInitial.rows === 1 &&
+        /^\d{4}-\d{2}-\d{2}$/.test(planInitial.date) &&
+        planInitial.dateLabel === customRecordDate.label.replace(
+          customRecordDate.label,
+          (() => {
+            const date = new Date(planInitial.date + 'T00:00');
+            return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
+          })(),
+        ) &&
+        planInitial.templateNames.length === 0 &&
+        planInitial.addLabel === '添加常用事项' &&
+        JSON.stringify(planInitial.timerNames) ===
+          JSON.stringify(['阅读资料']) &&
+        planInitial.pageScrollLocked,
+      '计划页默认当天、初始一行且常用事项与事项页独立',
+    );
+
+    await evaluate(
+      "document.querySelector('.plan-page .habit-add').click()",
+    );
+    await waitFor(
+      "document.querySelector('.habit-sheet h2')?.textContent?.trim() === '添加常用事项'",
+      '未打开计划常用事项弹层',
+    );
+    await submitHabitName('计划模板', '模板做法\n第二行');
+    await waitFor("!document.querySelector('.habit-sheet')", '计划常用事项未关闭');
+    const independentTemplates = await evaluate(`({
+      planNames: [...document.querySelectorAll('.plan-page .habit-pick')]
+        .map((button) => button.textContent?.trim()),
+      timerNames: [...document.querySelectorAll('.timer-page .habit-pick')]
+        .map((button) => button.textContent?.trim()),
+      planHabits: JSON.parse(localStorage.getItem('timebook.planHabits.v1') || '[]'),
+      habits: JSON.parse(localStorage.getItem('timebook.habits.v1') || '[]'),
+    })`);
+    check(
+      JSON.stringify(independentTemplates.planNames) ===
+        JSON.stringify(['计划模板']) &&
+        JSON.stringify(independentTemplates.timerNames) ===
+          JSON.stringify(['阅读资料']) &&
+        independentTemplates.planHabits[0]?.detail ===
+          '模板做法\n第二行' &&
+        independentTemplates.habits.every(
+          (habit) => habit.name !== '计划模板',
+        ),
+      '计划常用事项使用独立存储且不污染事项页常做事项',
+    );
+
+    async function setPlanRow(index, values) {
+      await evaluate(`(() => {
+        const row = document.querySelectorAll('.plan-row')[${index}];
+        const setValue = (input, value, prototype) => {
+          const setter = Object.getOwnPropertyDescriptor(prototype, 'value').set;
+          setter.call(input, value);
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        const values = ${JSON.stringify(values)};
+        const times = row.querySelectorAll('input[type="time"]');
+        if (values.start !== undefined) {
+          setValue(times[0], values.start, HTMLInputElement.prototype);
+        }
+        if (values.end !== undefined) {
+          setValue(times[1], values.end, HTMLInputElement.prototype);
+        }
+        if (values.activity !== undefined) {
+          setValue(
+            row.querySelector('input[type="text"]'),
+            values.activity,
+            HTMLInputElement.prototype,
+          );
+        }
+        if (values.detail !== undefined) {
+          setValue(
+            row.querySelector('textarea'),
+            values.detail,
+            HTMLTextAreaElement.prototype,
+          );
+        }
+      })()`);
+      await delay(70);
+    }
+
+    async function applyPlanTemplate(index) {
+      await evaluate(
+        `document.querySelectorAll('.plan-row')[${index}].querySelector('input[type="text"]').focus()`,
+      );
+      await delay(30);
+      await evaluate(
+        "document.querySelector('.plan-page .habit-pick').click()",
+      );
+      await delay(70);
+    }
+
+    async function changePlanDate(date) {
+      await evaluate(`(() => {
+        const input = document.querySelector('.plan-page .current-date-control__input');
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+        setter.call(input, ${JSON.stringify(date)});
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      })()`);
+      await delay(50);
+    }
+
+    await setPlanRow(0, {
+      start: '10:20',
+      end: '11:00',
+      activity: '写方案',
+      detail: '先列提纲',
+    });
+    await waitFor(
+      "document.querySelectorAll('.plan-row').length === 2",
+      '填写完第一行后未自动出现下一空行',
+    );
+    await setPlanRow(1, {
+      start: '11:10',
+      end: '11:40',
+    });
+    await applyPlanTemplate(1);
+    const autoRows = await evaluate(`(() => {
+      const rows = [...document.querySelectorAll('.plan-row')];
+      const second = rows[1];
+      return {
+        count: rows.length,
+        start: second.querySelectorAll('input[type="time"]')[0]?.value,
+        end: second.querySelectorAll('input[type="time"]')[1]?.value,
+        activity: second.querySelector('input[type="text"]')?.value,
+        detail: second.querySelector('textarea')?.value,
+        lastEmpty: rows.at(-1)?.querySelector('input[type="text"]')?.value === '',
+      };
+    })()`);
+    check(
+      autoRows.count === 3 &&
+        autoRows.start === '11:10' &&
+        autoRows.end === '11:40' &&
+        autoRows.activity === '计划模板' &&
+        autoRows.detail === '模板做法\n第二行' &&
+        autoRows.lastEmpty,
+      '计划行填完后自动加行，常用事项只替换当前目标行且不改时间',
+    );
+
+    await evaluate(
+      "document.querySelectorAll('.plan-row')[1].querySelector('.plan-row__delete').click()",
+    );
+    await delay(80);
+    const afterPlanDelete = await evaluate(`({
+      count: document.querySelectorAll('.plan-row').length,
+      firstActivity: document.querySelectorAll('.plan-row')[0]?.querySelector('input[type="text"]')?.value,
+      lastEmpty: document.querySelectorAll('.plan-row')[1]?.querySelector('input[type="text"]')?.value === '',
+    })`);
+    check(
+      afterPlanDelete.count === 2 &&
+        afterPlanDelete.firstActivity === '写方案' &&
+        afterPlanDelete.lastEmpty,
+      '删除计划行后保留其他内容并确保仍有空白输入行',
+    );
+
+    await setPlanRow(1, { start: '11:10', end: '11:40' });
+    await applyPlanTemplate(1);
+    await setPlanRow(2, {
+      start: '14:00',
+      end: '14:30',
+      activity: '无记录计划',
+      detail: '',
+    });
+    await waitFor(
+      "document.querySelectorAll('.plan-row').length === 4",
+      '第三行完成后未继续自动补空行',
+    );
+    await evaluate("document.querySelector('.plan-save-bar button').click()");
+    await delay(80);
+    const savedPlanState = await evaluate(`(() => {
+      const plans = JSON.parse(localStorage.getItem('timebook.plans.v1') || '[]');
+      return {
+        toast: document.querySelector('.toast')?.textContent?.trim(),
+        plan: plans.find((item) => item.date === ${JSON.stringify(planInitial.date)}),
+        rows: document.querySelectorAll('.plan-row').length,
+      };
+    })()`);
+    check(
+      savedPlanState.toast === '计划已保存' &&
+        savedPlanState.plan?.items.length === 3 &&
+        savedPlanState.plan.items[0]?.startTime === '10:20' &&
+        savedPlanState.plan.items[0]?.activity === '写方案' &&
+        savedPlanState.plan.items[1]?.detail === '模板做法\n第二行' &&
+        savedPlanState.plan.items[2]?.activity === '无记录计划' &&
+        savedPlanState.plan.items[2]?.detail === '' &&
+        savedPlanState.rows === 4,
+      '保存计划按日期整体写入，具体做法可选并保留空做法',
+    );
+
+    await setPlanRow(0, { activity: '写方案（修订）' });
+    await evaluate("document.querySelector('.plan-save-bar button').click()");
+    await delay(60);
+    const overwrittenPlan = await evaluate(`(() => {
+      const plans = JSON.parse(localStorage.getItem('timebook.plans.v1') || '[]');
+      const plan = plans.find((item) => item.date === ${JSON.stringify(planInitial.date)});
+      return { count: plans.length, items: plan?.items.length, activity: plan?.items[0]?.activity };
+    })()`);
+    check(
+      overwrittenPlan.count === 1 &&
+        overwrittenPlan.items === 3 &&
+        overwrittenPlan.activity === '写方案（修订）',
+      '同一日期重复保存会整天覆盖而不是追加重复行',
+    );
+
+    await changePlanDate(planInitial.previousDate);
+    await setPlanRow(0, {
+      start: '08:00',
+      end: '08:30',
+      activity: '临时日期计划',
+      detail: '',
+    });
+    await evaluate("document.querySelector('.plan-save-bar button').click()");
+    await delay(60);
+    await evaluate("document.querySelector('.plan-row__delete').click()");
+    await delay(80);
+    await evaluate("document.querySelector('.plan-save-bar button').click()");
+    await delay(60);
+    const datePlans = await evaluate(`(() => {
+      const plans = JSON.parse(localStorage.getItem('timebook.plans.v1') || '[]');
+      return {
+        dates: plans.map((item) => item.date).sort(),
+        currentDate: document.querySelector('.plan-page .current-date-control__input')?.value,
+      };
+    })()`);
+    check(
+      JSON.stringify(datePlans.dates) ===
+        JSON.stringify([planInitial.date]) &&
+        datePlans.currentDate === planInitial.previousDate,
+      '清空某日全部行并保存会删除该日计划且不影响其他日期',
+    );
+
+    await changePlanDate(planInitial.date);
+    await setPlanRow(0, { activity: '未保存的临时改动' });
+    await evaluate(`[...document.querySelectorAll('.site-nav__link')]
+      .find((link) => link.textContent?.trim() === '记录').click()`);
+    await waitFor(
+      "Boolean(document.querySelector('.confirm-dialog'))",
+      '未保存计划离开时未出现确认弹窗',
+    );
+    const planLeavePrompt = await evaluate(`({
+      role: document.querySelector('.confirm-dialog')?.getAttribute('role'),
+      message: document.querySelector('.confirm-dialog p')?.textContent?.trim(),
+      buttons: [...document.querySelectorAll('.confirm-dialog button')]
+        .map((button) => button.textContent?.trim()),
+      focusedCancel: document.activeElement?.textContent?.trim() === '继续编辑',
+      rootInert: document.getElementById('root')?.inert === true,
+    })`);
+    await evaluate(`[...document.querySelectorAll('.confirm-dialog button')]
+      .find((button) => button.textContent?.trim() === '继续编辑').click()`);
+    await delay(40);
+    const stayAfterCancel = await evaluate(`({
+      hash: location.hash,
+      activity: document.querySelectorAll('.plan-row')[0]?.querySelector('input[type="text"]')?.value,
+    })`);
+    await evaluate(`[...document.querySelectorAll('.site-nav__link')]
+      .find((link) => link.textContent?.trim() === '记录').click()`);
+    await waitFor(
+      "Boolean(document.querySelector('.confirm-dialog'))",
+      '第二次离开时未出现确认弹窗',
+    );
+    await evaluate(`[...document.querySelectorAll('.confirm-dialog button')]
+      .find((button) => button.textContent?.trim() === '放弃修改').click()`);
+    await delay(80);
+    check(
+      planLeavePrompt.role === 'alertdialog' &&
+        planLeavePrompt.message === '计划尚未保存，确定放弃这些修改吗？' &&
+        JSON.stringify(planLeavePrompt.buttons) ===
+          JSON.stringify(['继续编辑', '放弃修改']) &&
+        planLeavePrompt.focusedCancel &&
+        planLeavePrompt.rootInert &&
+        stayAfterCancel.hash === '#/plans' &&
+        stayAfterCancel.activity === '未保存的临时改动' &&
+        (await evaluate('location.hash')) === '#/records',
+      '未保存计划离开时确认弹窗可继续编辑或放弃离开',
+    );
+
+    await evaluate("location.hash = '#/plans'");
+    await waitFor(
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '每日计划'",
+      '未返回计划页',
+    );
+    await delay(80);
+    const restoredPlan = await evaluate(
+      "document.querySelectorAll('.plan-row')[0]?.querySelector('input[type=\"text\"]')?.value",
+    );
+    check(
+      restoredPlan === '写方案（修订）',
+      '确认放弃后会丢弃草稿并恢复该日期已保存计划',
+    );
+
+    await setPlanRow(0, { activity: '日期切换临时改动' });
+    await changePlanDate(planInitial.previousDate);
+    await waitFor(
+      "Boolean(document.querySelector('.confirm-dialog'))",
+      '切换日期时未出现未保存确认',
+    );
+    await evaluate(`[...document.querySelectorAll('.confirm-dialog button')]
+      .find((button) => button.textContent?.trim() === '继续编辑').click()`);
+    await delay(40);
+    const dateCancel = await evaluate(`({
+      date: document.querySelector('.plan-page .current-date-control__input')?.value,
+      activity: document.querySelectorAll('.plan-row')[0]?.querySelector('input[type="text"]')?.value,
+    })`);
+    await changePlanDate(planInitial.previousDate);
+    await waitFor(
+      "Boolean(document.querySelector('.confirm-dialog'))",
+      '第二次切换日期时未出现未保存确认',
+    );
+    await evaluate(`[...document.querySelectorAll('.confirm-dialog button')]
+      .find((button) => button.textContent?.trim() === '放弃修改').click()`);
+    await delay(80);
+    const dateDiscard = await evaluate(`({
+      date: document.querySelector('.plan-page .current-date-control__input')?.value,
+      rows: document.querySelectorAll('.plan-row').length,
+    })`);
+    check(
+      dateCancel.date === planInitial.date &&
+        dateCancel.activity === '日期切换临时改动' &&
+        dateDiscard.date === planInitial.previousDate &&
+        dateDiscard.rows === 1,
+      '计划未保存时切换日期会确认，放弃后加载目标日期空白计划',
+    );
+
+    await changePlanDate(planInitial.date);
+    await evaluate(`(() => {
+      const records = [
+        {
+          id: 'plan-match-a',
+          startTime: ${JSON.stringify(planInitial.date)} + 'T10:25',
+          endTime: ${JSON.stringify(planInitial.date)} + 'T11:20',
+          activity: '实际记录 A',
+          detail: '记录做法 A',
+          durationMinutes: 55,
+          createdAt: ${JSON.stringify(planInitial.date)} + 'T11:20:00.000Z',
+        },
+        {
+          id: 'plan-match-c',
+          startTime: ${JSON.stringify(planInitial.date)} + 'T11:20',
+          endTime: ${JSON.stringify(planInitial.date)} + 'T12:00',
+          activity: '实际记录 C',
+          detail: '',
+          durationMinutes: 40,
+          createdAt: ${JSON.stringify(planInitial.date)} + 'T12:00:00.000Z',
+        },
+        {
+          id: 'plan-match-early',
+          startTime: ${JSON.stringify(planInitial.date)} + 'T09:00',
+          endTime: ${JSON.stringify(planInitial.date)} + 'T09:30',
+          activity: '早于计划的记录',
+          detail: '未匹配做法',
+          durationMinutes: 30,
+          createdAt: ${JSON.stringify(planInitial.date)} + 'T09:30:00.000Z',
+        },
+      ];
+      localStorage.setItem('timebook.records.v1', JSON.stringify(records));
+    })()`);
+    await reload();
+    await evaluate("location.hash = '#/summary'");
+    await delay(100);
+    const mergedSummaryCollapsed = await evaluate(`({
+      date: document.querySelector('.daily-toggle__date')?.textContent?.trim(),
+      meta: document.querySelector('.daily-toggle__meta')?.textContent?.trim(),
+    })`);
+    await evaluate("document.querySelector('.daily-toggle').click()");
+    await delay(80);
+    const mergedSummary = await evaluate(`(() => {
+      const groups = [...document.querySelectorAll('.daily-table__plan-group')];
+      const unmatched = document.querySelector('.daily-table__unmatched-group');
+      const firstPlan = groups[0]?.querySelector('.daily-table__plan-row');
+      const firstRecord = groups[0]?.querySelector('.daily-table__record-row');
+      const recordActivity = firstRecord?.querySelector('.daily-table__activity');
+      const recordDetail = firstRecord?.querySelector('.daily-table__detail');
+      const planActivity = firstPlan?.querySelector('.daily-table__activity');
+      return {
+        groups: groups.map((group) => ({
+          plan: group.querySelector('.daily-table__plan-row .daily-table__activity')?.textContent?.trim(),
+          planTime: group.querySelector('.daily-table__plan-row .daily-table__time')?.textContent?.replace(/\\s+/g, ''),
+          records: [...group.querySelectorAll('.daily-table__record-row')]
+            .map((row) => ({
+              time: row.querySelector('.daily-table__time')?.textContent?.replace(/\\s+/g, ''),
+              activity: row.querySelector('.daily-table__activity')?.textContent?.trim(),
+            })),
+        })),
+        unmatchedLabel: unmatched?.querySelector('.daily-table__group-label')?.textContent?.trim(),
+        unmatchedRecords: [...(unmatched?.querySelectorAll('.daily-table__record-row') ?? [])]
+          .map((row) => row.querySelector('.daily-table__activity')?.textContent?.trim()),
+        planColor: planActivity ? getComputedStyle(planActivity).color : '',
+        recordColor: recordActivity ? getComputedStyle(recordActivity).color : '',
+        recordDetailColor: recordDetail ? getComputedStyle(recordDetail).color : '',
+        outerSolid: firstPlan ? getComputedStyle(firstPlan.querySelector('td')).borderTopStyle : '',
+        dashedSeparator: firstRecord ? getComputedStyle(firstRecord.querySelector('td')).borderTopStyle : '',
+      };
+    })()`);
+    check(
+      mergedSummaryCollapsed.date ===
+        `${new Date(planInitial.date + 'T00:00').getFullYear()}年${new Date(planInitial.date + 'T00:00').getMonth() + 1}月${new Date(planInitial.date + 'T00:00').getDate()}日` &&
+        mergedSummaryCollapsed.meta === '3项计划 · 3条记录',
+      '总结日期按钮合并已保存计划与记录并分别显示数量',
+    );
+    check(
+      mergedSummary.groups.length === 3 &&
+        mergedSummary.groups[0].planTime === '10:20-11:00' &&
+        JSON.stringify(mergedSummary.groups[0].records) ===
+          JSON.stringify([
+            { time: '10:25-11:20', activity: '实际记录 A' },
+            { time: '11:20-12:00', activity: '实际记录 C' },
+          ]) &&
+        mergedSummary.groups[1].planTime === '11:10-11:40' &&
+        JSON.stringify(mergedSummary.groups[1].records) ===
+          JSON.stringify([
+            { time: '11:20-12:00', activity: '实际记录 C' },
+          ]) &&
+        mergedSummary.groups[2].plan === '无记录计划' &&
+        mergedSummary.groups[2].records.length === 0 &&
+        mergedSummary.unmatchedLabel === '未匹配记录' &&
+        JSON.stringify(mergedSummary.unmatchedRecords) ===
+          JSON.stringify(['早于计划的记录']),
+      '总结按开始时间重复匹配记录，无匹配不占位并将过早记录单列',
+    );
+    check(
+      mergedSummary.planColor === 'rgb(110, 102, 92)' &&
+        mergedSummary.recordColor === 'rgb(166, 90, 58)' &&
+        mergedSummary.recordDetailColor === 'rgb(138, 72, 48)' &&
+        mergedSummary.outerSolid === 'solid' &&
+        mergedSummary.dashedSeparator === 'dashed',
+      '总结格子上浅棕下陶土色，外框实线且计划与记录间为虚线',
+    );
+
     await evaluate(`(() => {
       const dates = [
         '2026-12-19',
@@ -2331,6 +2828,8 @@ async function run() {
       ]);
       localStorage.setItem('timebook.habits.v1', JSON.stringify(habits));
       localStorage.setItem('timebook.records.v1', JSON.stringify(records));
+      localStorage.removeItem('timebook.plans.v1');
+      localStorage.removeItem('timebook.planHabits.v1');
     })()`);
     await reload();
     await evaluate("location.hash = '#/'");
@@ -2339,7 +2838,7 @@ async function run() {
       const box = document.querySelector('.timer-page');
       const style = getComputedStyle(box);
       box.scrollTop = 80;
-      const pickButtons = [...document.querySelectorAll('.habit-picks > button')];
+      const pickButtons = [...document.querySelectorAll('.timer-page .habit-picks > button')];
       return {
         overflowY: style.overflowY,
         scrollHeight: box.scrollHeight,
@@ -2408,7 +2907,7 @@ async function run() {
           '2026年12月20日',
           '2026年12月19日',
         ]) &&
-        summaryCollapsed.metas.every((meta) => meta === '3 条记录') &&
+        summaryCollapsed.metas.every((meta) => meta === '3条记录') &&
         summaryCollapsed.expanded.every((value) => value === 'false') &&
         summaryCollapsed.panelCount === 0 &&
         summaryCollapsed.pageScrollLocked,
@@ -2435,12 +2934,14 @@ async function run() {
     const summaryExpanded = await evaluate(`(() => {
       const box = document.querySelector('.summary-scroll-box');
       box.scrollTop = 70;
-      const rows = [...document.querySelectorAll('.daily-table tbody tr')];
+      const rows = [...document.querySelectorAll('.daily-table__record-row')];
       return {
         expandedCount: document.querySelectorAll('.daily-toggle[aria-expanded="true"]').length,
         firstExpanded: document.querySelector('.daily-toggle')?.getAttribute('aria-expanded'),
         panelHeading: document.querySelector('.daily-panel__date')?.textContent?.trim(),
         headers: [...document.querySelectorAll('.daily-table th')].map((node) => node.textContent?.trim()),
+        groupLabels: [...document.querySelectorAll('.daily-table__group-label')]
+          .map((node) => node.textContent?.trim()),
         times: rows.map((row) => row.querySelector('.daily-table__time')?.textContent?.trim()),
         activities: rows.map((row) => row.querySelector('.daily-table__activity')?.textContent?.trim()),
         details: rows.map((row) => row.querySelector('.daily-table__detail')?.textContent),
@@ -2460,6 +2961,8 @@ async function run() {
         summaryExpanded.panelHeading === '2026年12月24日' &&
         JSON.stringify(summaryExpanded.headers) ===
           JSON.stringify(['时间', '事项与具体做法']) &&
+        JSON.stringify(summaryExpanded.groupLabels) ===
+          JSON.stringify(['未匹配记录']) &&
         summaryExpanded.semanticTable &&
         summaryExpanded.cellsPerRow.every((count) => count === 2) &&
         JSON.stringify(summaryExpanded.times) ===

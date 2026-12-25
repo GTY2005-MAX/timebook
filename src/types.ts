@@ -14,3 +14,17 @@ export interface Habit {
   detail: string;
   createdAt: string;
 }
+
+export interface PlanItem {
+  id: string;
+  startTime: string;
+  endTime: string;
+  activity: string;
+  detail: string;
+}
+
+export interface DailyPlan {
+  date: string;
+  items: PlanItem[];
+  updatedAt: string;
+}
