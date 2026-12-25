@@ -2622,6 +2622,31 @@ async function run() {
       "document.querySelectorAll('.plan-row').length === 2",
       '填写完第一行后未自动出现下一空行',
     );
+    const inheritedAfterFirst = await evaluate(`(() => {
+      const next = document.querySelectorAll('.plan-row')[1];
+      const times = next?.querySelectorAll('input[type="time"]') ?? [];
+      return {
+        start: times[0]?.value,
+        end: times[1]?.value,
+      };
+    })()`);
+    check(
+      inheritedAfterFirst.start === '11:00' &&
+        inheritedAfterFirst.end === '11:00',
+      '自动新增的计划行继承上一项的结束时间作为起止时间',
+    );
+    await setPlanRow(0, { end: '11:05' });
+    const syncedInheritedTimes = await evaluate(`(() => {
+      const times = document.querySelectorAll('.plan-row')[1]
+        ?.querySelectorAll('input[type="time"]') ?? [];
+      return { start: times[0]?.value, end: times[1]?.value };
+    })()`);
+    check(
+      syncedInheritedTimes.start === '11:05' &&
+        syncedInheritedTimes.end === '11:05',
+      '上一项结束时间变化时同步更新尚未编辑的新行起止时间',
+    );
+    await setPlanRow(0, { end: '11:00' });
     await setPlanRow(1, {
       start: '11:10',
       end: '11:40',
@@ -2637,6 +2662,8 @@ async function run() {
         activity: second.querySelector('input[type="text"]')?.value,
         detail: second.querySelector('textarea')?.value,
         lastEmpty: rows.at(-1)?.querySelector('input[type="text"]')?.value === '',
+        nextStart: rows.at(-1)?.querySelectorAll('input[type="time"]')[0]?.value,
+        nextEnd: rows.at(-1)?.querySelectorAll('input[type="time"]')[1]?.value,
       };
     })()`);
     check(
@@ -2645,8 +2672,10 @@ async function run() {
         autoRows.end === '11:40' &&
         autoRows.activity === '计划模板' &&
         autoRows.detail === '模板做法\n第二行' &&
-        autoRows.lastEmpty,
-      '计划行填完后自动加行，常用事项只替换当前目标行且不改时间',
+        autoRows.lastEmpty &&
+        autoRows.nextStart === '11:40' &&
+        autoRows.nextEnd === '11:40',
+      '计划行填完后按上一项结束时间自动加行，常用事项只替换目标行',
     );
 
     await evaluate(
@@ -2657,12 +2686,16 @@ async function run() {
       count: document.querySelectorAll('.plan-row').length,
       firstActivity: document.querySelectorAll('.plan-row')[0]?.querySelector('input[type="text"]')?.value,
       lastEmpty: document.querySelectorAll('.plan-row')[1]?.querySelector('input[type="text"]')?.value === '',
+      lastStart: document.querySelectorAll('.plan-row')[1]?.querySelectorAll('input[type="time"]')[0]?.value,
+      lastEnd: document.querySelectorAll('.plan-row')[1]?.querySelectorAll('input[type="time"]')[1]?.value,
     })`);
     check(
       afterPlanDelete.count === 2 &&
         afterPlanDelete.firstActivity === '写方案' &&
-        afterPlanDelete.lastEmpty,
-      '删除计划行后保留其他内容并确保仍有空白输入行',
+        afterPlanDelete.lastEmpty &&
+        afterPlanDelete.lastStart === '11:00' &&
+        afterPlanDelete.lastEnd === '11:00',
+      '删除计划行后保留内容，新末行重新继承上一项结束时间',
     );
 
     await setPlanRow(1, { start: '11:10', end: '11:40' });
@@ -2685,6 +2718,9 @@ async function run() {
         toast: document.querySelector('.toast')?.textContent?.trim(),
         plan: plans.find((item) => item.date === ${JSON.stringify(planInitial.date)}),
         rows: document.querySelectorAll('.plan-row').length,
+        lastEmpty: document.querySelectorAll('.plan-row')[3]?.querySelector('input[type="text"]')?.value === '',
+        lastStart: document.querySelectorAll('.plan-row')[3]?.querySelectorAll('input[type="time"]')[0]?.value,
+        lastEnd: document.querySelectorAll('.plan-row')[3]?.querySelectorAll('input[type="time"]')[1]?.value,
       };
     })()`);
     check(
@@ -2695,8 +2731,11 @@ async function run() {
         savedPlanState.plan.items[1]?.detail === '模板做法\n第二行' &&
         savedPlanState.plan.items[2]?.activity === '无记录计划' &&
         savedPlanState.plan.items[2]?.detail === '' &&
-        savedPlanState.rows === 4,
-      '保存计划按日期整体写入，具体做法可选并保留空做法',
+        savedPlanState.rows === 4 &&
+        savedPlanState.lastEmpty &&
+        savedPlanState.lastStart === '14:30' &&
+        savedPlanState.lastEnd === '14:30',
+      '保存计划时忽略继承占位行，并在保存后继续按上一项结束时间加行',
     );
 
     await setPlanRow(0, { activity: '写方案（修订）' });
@@ -2705,12 +2744,21 @@ async function run() {
     const overwrittenPlan = await evaluate(`(() => {
       const plans = JSON.parse(localStorage.getItem('timebook.plans.v1') || '[]');
       const plan = plans.find((item) => item.date === ${JSON.stringify(planInitial.date)});
-      return { count: plans.length, items: plan?.items.length, activity: plan?.items[0]?.activity };
+      const last = document.querySelectorAll('.plan-row')[3];
+      return {
+        count: plans.length,
+        items: plan?.items.length,
+        activity: plan?.items[0]?.activity,
+        trailingStart: last?.querySelectorAll('input[type="time"]')[0]?.value,
+        trailingEnd: last?.querySelectorAll('input[type="time"]')[1]?.value,
+      };
     })()`);
     check(
       overwrittenPlan.count === 1 &&
         overwrittenPlan.items === 3 &&
-        overwrittenPlan.activity === '写方案（修订）',
+        overwrittenPlan.activity === '写方案（修订）' &&
+        overwrittenPlan.trailingStart === '14:30' &&
+        overwrittenPlan.trailingEnd === '14:30',
       '同一日期重复保存会整天覆盖而不是追加重复行',
     );
 
@@ -2841,11 +2889,18 @@ async function run() {
       '未返回计划页',
     );
     await delay(80);
-    const restoredPlan = await evaluate(
-      "document.querySelectorAll('.plan-row')[0]?.querySelector('input[type=\"text\"]')?.value",
-    );
+    const restoredPlan = await evaluate(`(() => {
+      const rows = [...document.querySelectorAll('.plan-row')];
+      return {
+        activity: rows[0]?.querySelector('input[type="text"]')?.value,
+        trailingStart: rows.at(-1)?.querySelectorAll('input[type="time"]')[0]?.value,
+        trailingEnd: rows.at(-1)?.querySelectorAll('input[type="time"]')[1]?.value,
+      };
+    })()`);
     check(
-      restoredPlan === '写方案（修订）',
+      restoredPlan.activity === '写方案（修订）' &&
+        restoredPlan.trailingStart === '14:30' &&
+        restoredPlan.trailingEnd === '14:30',
       '确认放弃后会丢弃草稿并恢复该日期已保存计划',
     );
 

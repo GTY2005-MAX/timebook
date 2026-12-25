@@ -28,7 +28,11 @@ const PLAN_TEMPLATE_LABELS: HabitTemplateLabels = {
   deleteCopy: (name) => `确定删除“${name}”吗？已有计划不会受影响。`,
 };
 
-function emptyRow(): PlanItem {
+interface PlanRow extends PlanItem {
+  autoFilled?: boolean;
+}
+
+function emptyRow(): PlanRow {
   return {
     id: createId(),
     startTime: '',
@@ -38,19 +42,60 @@ function emptyRow(): PlanItem {
   };
 }
 
-function rowsFromPlan(plan?: DailyPlan): PlanItem[] {
+function followingRow(endTime: string): PlanRow {
+  if (!endTime) return emptyRow();
+  return {
+    ...emptyRow(),
+    startTime: endTime,
+    endTime,
+    autoFilled: true,
+  };
+}
+
+function rowsFromPlan(plan?: DailyPlan): PlanRow[] {
+  const items = plan?.items.map((item) => ({ ...item })) ?? [];
+  const lastEndTime = items[items.length - 1]?.endTime ?? '';
+  return [...items, followingRow(lastEndTime)];
+}
+
+function syncTrailingInheritedRow(rows: PlanRow[]): PlanRow[] {
+  if (rows.length === 0) return rows;
+  const lastIndex = rows.length - 1;
+  const lastRow = rows[lastIndex];
+  if (!lastRow.autoFilled) return rows;
+
+  const previousRow = rows[lastIndex - 1];
+  if (!previousRow) {
+    return [
+      ...rows.slice(0, lastIndex),
+      {
+        ...lastRow,
+        startTime: '',
+        endTime: '',
+        autoFilled: false,
+      },
+    ];
+  }
+
   return [
-    ...(plan?.items.map((item) => ({ ...item })) ?? []),
-    emptyRow(),
+    ...rows.slice(0, lastIndex),
+    {
+      ...lastRow,
+      startTime: previousRow.endTime,
+      endTime: previousRow.endTime,
+    },
   ];
 }
 
-function rowIsEmpty(row: PlanItem): boolean {
+function rowIsEmpty(row: PlanItem | PlanRow): boolean {
   return (
-    !row.startTime &&
-    !row.endTime &&
-    !row.activity.trim() &&
-    !row.detail.trim()
+    ('autoFilled' in row && row.autoFilled === true) ||
+    (
+      !row.startTime &&
+      !row.endTime &&
+      !row.activity.trim() &&
+      !row.detail.trim()
+    )
   );
 }
 
@@ -91,7 +136,7 @@ export default function PlanPage() {
     return { date, rows };
   });
   const [selectedDate, setSelectedDate] = useState(initialState.date);
-  const [rows, setRows] = useState<PlanItem[]>(initialState.rows);
+  const [rows, setRows] = useState<PlanRow[]>(initialState.rows);
   const [activeRowId, setActiveRowId] = useState(
     initialState.rows[initialState.rows.length - 1]?.id ?? '',
   );
@@ -144,16 +189,18 @@ export default function PlanPage() {
   }, [hasUnsavedChanges, isPlanRoute]);
 
   useEffect(() => {
-    if (rows.length > 0 && !rowCanAutoAppend(rows[rows.length - 1])) {
+    if (
+      rows.length === 0 ||
+      !rowCanAutoAppend(rows[rows.length - 1])
+    ) {
       return;
     }
-    const nextRow = emptyRow();
-    setRows((current) =>
-      current.length > 0 &&
-      rowCanAutoAppend(current[current.length - 1])
-        ? [...current, nextRow]
-        : current,
-    );
+    setRows((current) => {
+      const lastRow = current[current.length - 1];
+      return lastRow && rowCanAutoAppend(lastRow)
+        ? [...current, followingRow(lastRow.endTime)]
+        : current;
+    });
   }, [rows]);
 
   useEffect(() => {
@@ -200,11 +247,28 @@ export default function PlanPage() {
   }
 
   function updateRow(rowId: string, patch: Partial<PlanItem>) {
-    setRows((current) =>
-      current.map((row) =>
-        row.id === rowId ? { ...row, ...patch } : row,
-      ),
-    );
+    setRows((current) => {
+      const targetIndex = current.findIndex((row) => row.id === rowId);
+      if (targetIndex < 0) return current;
+      const updatesNextEnd = Object.prototype.hasOwnProperty.call(
+        patch,
+        'endTime',
+      );
+      return current.map((row, index) => {
+        if (index === targetIndex) {
+          return { ...row, ...patch, autoFilled: false };
+        }
+        if (index === targetIndex + 1 && row.autoFilled && updatesNextEnd) {
+          const nextEndTime = patch.endTime ?? '';
+          return {
+            ...row,
+            startTime: nextEndTime,
+            endTime: nextEndTime,
+          };
+        }
+        return row;
+      });
+    });
     setRowErrors((current) => {
       if (!current[rowId]) return current;
       const next = { ...current };
@@ -216,7 +280,10 @@ export default function PlanPage() {
   function removeRow(rowId: string) {
     const index = rows.findIndex((row) => row.id === rowId);
     const remaining = rows.filter((row) => row.id !== rowId);
-    const nextRows = remaining.length > 0 ? remaining : [emptyRow()];
+    const nextRows =
+      remaining.length > 0
+        ? syncTrailingInheritedRow(remaining)
+        : [emptyRow()];
     setRows(nextRows);
     if (activeRowId === rowId) {
       const fallback =
@@ -312,7 +379,8 @@ export default function PlanPage() {
       ];
     });
 
-    const nextRows = [...items, emptyRow()];
+    const lastEndTime = items[items.length - 1]?.endTime ?? '';
+    const nextRows = [...items, followingRow(lastEndTime)];
     setRows(nextRows);
     setActiveRowId(nextRows[nextRows.length - 1]?.id ?? '');
     setRowErrors({});
