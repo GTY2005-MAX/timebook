@@ -965,6 +965,8 @@ async function run() {
       const input = document.querySelector('#activity');
       return {
         tag: input?.tagName,
+        activityPlaceholder: input?.getAttribute('placeholder'),
+        detailPlaceholder: document.querySelector('#detail')?.getAttribute('placeholder'),
         buttons: [...document.querySelectorAll('.timer-page .habit-picks > button')].map((item) => ({
           name: item.textContent?.trim(),
           add: item.classList.contains('habit-add'),
@@ -975,6 +977,8 @@ async function run() {
     })()`);
     check(
       timerWithHabits.tag === 'TEXTAREA' &&
+        timerWithHabits.activityPlaceholder === '标题' &&
+        timerWithHabits.detailPlaceholder === '内容' &&
         timerWithHabits.buttons.length === 3 &&
         timerWithHabits.buttons[0].name === '写周报' &&
         timerWithHabits.buttons[1].name === '阅读资料' &&
@@ -984,7 +988,7 @@ async function run() {
             button.userSelect === 'none' &&
             button.webkitUserSelect === 'none',
         ),
-      '常做事项与加号按钮位于快捷区且禁止长按选择文字',
+      '常做事项与加号按钮位于快捷区并禁止长按，事项与做法占位文字精简为标题和内容',
     );
     const timerOrder = await evaluate(`(() => {
       const selectors = [

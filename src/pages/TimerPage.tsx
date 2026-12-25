@@ -167,7 +167,7 @@ export default function TimerPage() {
               rows={1}
               maxLength={80}
               autoComplete="off"
-              placeholder={habits.length ? '选择或输入事项' : '输入做了什么事情'}
+              placeholder={habits.length ? '标题' : '输入做了什么事情'}
               onChange={(event) => {
                 setActivity(event.target.value);
                 setError('');
@@ -182,7 +182,7 @@ export default function TimerPage() {
             id="detail"
             value={detail}
             rows={5}
-            placeholder="例如：先列出提纲，再完成第一版内容……"
+            placeholder="内容"
             onChange={(event) => setDetail(event.target.value)}
           />
         </div>
