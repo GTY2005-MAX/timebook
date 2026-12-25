@@ -1357,7 +1357,7 @@ select:disabled {
 .daily-table {
   width: 100%;
   border-collapse: separate;
-  border-spacing: 0 8px;
+  border-spacing: 0;
   table-layout: fixed;
 }
 
@@ -1403,19 +1403,19 @@ select:disabled {
   border-top: 1px dashed var(--color-line-strong);
 }
 
-.daily-table tbody tr:first-child td:first-child {
+.daily-table tbody:first-of-type tr:first-child td:first-child {
   border-top-left-radius: 8px;
 }
 
-.daily-table tbody tr:first-child td:last-child {
+.daily-table tbody:first-of-type tr:first-child td:last-child {
   border-top-right-radius: 8px;
 }
 
-.daily-table tbody tr:last-child td:first-child {
+.daily-table tbody:last-of-type tr:last-child td:first-child {
   border-bottom-left-radius: 8px;
 }
 
-.daily-table tbody tr:last-child td:last-child {
+.daily-table tbody:last-of-type tr:last-child td:last-child {
   border-bottom-right-radius: 8px;
 }
 

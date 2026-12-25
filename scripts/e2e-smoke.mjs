@@ -2736,6 +2736,18 @@ async function run() {
       const timeRangeBounds = firstTimeRange?.getBoundingClientRect();
       const durationBounds = firstDuration?.getBoundingClientRect();
       const durationStyle = firstDuration ? getComputedStyle(firstDuration) : null;
+      const table = document.querySelector('.daily-table');
+      const tableBodies = [...(table?.querySelectorAll('tbody') ?? [])];
+      const firstBodyRows = [...(tableBodies[0]?.rows ?? [])];
+      const secondBodyRows = [...(tableBodies[1]?.rows ?? [])];
+      const firstRowBounds = firstBodyRows[0]?.getBoundingClientRect();
+      const secondRowBounds = firstBodyRows[1]?.getBoundingClientRect();
+      const thirdRowBounds = firstBodyRows[2]?.getBoundingClientRect();
+      const firstBodyLastBounds = firstBodyRows[firstBodyRows.length - 1]?.getBoundingClientRect();
+      const secondBodyFirstBounds = secondBodyRows[0]?.getBoundingClientRect();
+      const firstLeftCell = firstBodyRows[0]?.querySelector('td');
+      const joinedFirstCell = firstBodyRows[firstBodyRows.length - 1]?.querySelector('td');
+      const joinedSecondCell = secondBodyRows[0]?.querySelector('td');
       return {
         groups: groups.map((group) => ({
           plan: group.querySelector('.daily-table__plan-row .daily-table__activity')?.textContent?.trim(),
@@ -2786,6 +2798,26 @@ async function run() {
         }),
         outerSolid: firstPlan ? getComputedStyle(firstPlan.querySelector('td')).borderTopStyle : '',
         dashedSeparator: firstRecord ? getComputedStyle(firstRecord.querySelector('td')).borderTopStyle : '',
+        borderSpacing: table ? getComputedStyle(table).borderSpacing : '',
+        rowGapsConnected: Boolean(
+          firstRowBounds &&
+          secondRowBounds &&
+          thirdRowBounds &&
+          firstBodyLastBounds &&
+          secondBodyFirstBounds,
+        ) &&
+          Math.abs(secondRowBounds.top - firstRowBounds.bottom) <= 1 &&
+          Math.abs(thirdRowBounds.top - secondRowBounds.bottom) <= 1 &&
+          Math.abs(secondBodyFirstBounds.top - firstBodyLastBounds.bottom) <= 1 &&
+          [...(table?.querySelectorAll('tbody tr') ?? [])].every((row) => {
+            const cell = row.querySelector('td');
+            return cell ? getComputedStyle(cell).borderLeftStyle === 'solid' : false;
+          }),
+        outerRadius: firstLeftCell ? getComputedStyle(firstLeftCell).borderTopLeftRadius : '',
+        joinedRadii: [
+          joinedFirstCell ? getComputedStyle(joinedFirstCell).borderBottomLeftRadius : '',
+          joinedSecondCell ? getComputedStyle(joinedSecondCell).borderTopLeftRadius : '',
+        ],
       };
     })()`);
     check(
@@ -2831,6 +2863,14 @@ async function run() {
         mergedSummary.outerSolid === 'solid' &&
         mergedSummary.dashedSeparator === 'dashed',
       '总结时长去掉文字标签后纵向居中并向右微调 3px 达到视觉居中',
+    );
+    check(
+      /^0px(?: 0px)?$/.test(mergedSummary.borderSpacing) &&
+        mergedSummary.rowGapsConnected &&
+        mergedSummary.outerRadius === '8px' &&
+        JSON.stringify(mergedSummary.joinedRadii) ===
+          JSON.stringify(['0px', '0px']),
+      '总结相邻行与分组的侧边连线连续，只有整张表格最外侧保留圆角',
     );
 
     await evaluate(`(() => {
