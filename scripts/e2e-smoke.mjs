@@ -569,8 +569,8 @@ async function run() {
     );
     check(
       JSON.stringify(initial.nav) ===
-        JSON.stringify(['计时', '记录', '每日总结']),
-      '底部导航仅保留计时、记录、每日总结三个入口',
+        JSON.stringify(['事项', '记录', '每日总结']),
+      '底部导航仅保留事项、记录、每日总结三个入口',
     );
     check(
       initial.navFixed &&

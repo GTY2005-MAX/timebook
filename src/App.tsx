@@ -74,7 +74,7 @@ export default function App() {
                 to="/"
                 end
               >
-                计时
+                事项
               </NavLink>
               <NavLink
                 className={({ isActive }) =>
