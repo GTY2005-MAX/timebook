@@ -309,8 +309,9 @@ async function run() {
     const initial = await evaluate(`(() => {
       const start = document.querySelector('#start-time');
       const end = document.querySelector('#end-time');
-      const recordDate = document.querySelector('#record-date');
-      const dateControl = document.querySelector('.current-date-control');
+      const recordDate = document.querySelector('#start-date');
+      const endRecordDate = document.querySelector('#end-date');
+      const dateControl = document.querySelector('.timer-date-control');
       const dateBounds = dateControl?.getBoundingClientRect();
       const activity = document.querySelector('#activity');
       const durationPanel = document.querySelector('.duration-panel');
@@ -362,16 +363,19 @@ async function run() {
         endValue: end?.value,
         dateType: recordDate?.type,
         dateInputValue: recordDate?.value,
-        dateDisplayValue: document.querySelector('.current-date-control__value')?.textContent?.trim(),
-        dateDisplayPrefix: document.querySelector('.current-date-control__prefix')?.textContent?.trim(),
-        dateUnderline: document.querySelector('.current-date-control__value')
-          ? getComputedStyle(document.querySelector('.current-date-control__value')).textDecorationLine
+        endDateInputValue: endRecordDate?.value,
+        dateDisplayValues: [...document.querySelectorAll('.timer-date-control .current-date-control__value')]
+          .map((node) => node.textContent?.trim()),
+        datePrefixRemoved: !document.querySelector('.timer-page .current-date-control__prefix') &&
+          !document.querySelector('.timer-page')?.textContent?.includes('当前日期'),
+        dateUnderline: document.querySelector('.timer-date-control .current-date-control__value')
+          ? getComputedStyle(document.querySelector('.timer-date-control .current-date-control__value')).textDecorationLine
           : '',
         dateClickTarget: Boolean(dateBounds) &&
           document.elementFromPoint(
             (dateBounds.left + dateBounds.right) / 2,
             (dateBounds.top + dateBounds.bottom) / 2,
-          )?.id === 'record-date',
+          )?.id === 'start-date',
         expectedDateValue,
         expectedDateLabel,
         startLabelHidden: document.querySelector('label[for="start-time"]')?.classList.contains('sr-only'),
@@ -383,6 +387,8 @@ async function run() {
           document.documentElement.scrollHeight <= window.innerHeight &&
           document.body.scrollHeight <= window.innerHeight,
         nav: [...document.querySelectorAll('.site-nav__link')].map((node) => node.textContent?.trim()),
+        navWidths: [...document.querySelectorAll('.site-nav__link')]
+          .map((node) => node.getBoundingClientRect().width),
         navFixed: nav ? getComputedStyle(nav).position === 'fixed' : false,
         navAtBottom: Boolean(navBounds) && Math.abs(window.innerHeight - navBounds.bottom) <= 1,
         navBorderRemoved: nav ? getComputedStyle(nav).borderTopWidth === '0px' : false,
@@ -537,17 +543,19 @@ async function run() {
     );
     check(
       initial.dateType === 'date' &&
-        initial.dateDisplayPrefix === '当前日期：' &&
+        initial.datePrefixRemoved &&
         initial.dateInputValue === initial.expectedDateValue &&
-        initial.dateDisplayValue === initial.expectedDateLabel &&
+        initial.endDateInputValue === initial.expectedDateValue &&
+        JSON.stringify(initial.dateDisplayValues) ===
+          JSON.stringify([initial.expectedDateLabel, initial.expectedDateLabel]) &&
         initial.dateUnderline === 'none' &&
         initial.dateClickTarget &&
         initial.startLabelHidden &&
         initial.endLabelHidden,
-      '当前日期按年、月、日显示并自动匹配当天，开始与结束文字标签已隐藏',
+      '开始与结束日期各自按年月日显示并默认当天，当前日期文字与时间标签已隐藏',
     );
     const customRecordDate = await evaluate(`(() => {
-      const input = document.querySelector('#record-date');
+      const input = document.querySelector('#start-date');
       const chosen = new Date();
       chosen.setDate(chosen.getDate() - 3);
       const value = [
@@ -564,7 +572,7 @@ async function run() {
         value,
         label,
         inputValue: input.value,
-        displayed: document.querySelector('.current-date-control__value')?.textContent?.trim(),
+        displayed: document.querySelector('.timer-date-control .current-date-control__value')?.textContent?.trim(),
       }), 40));
     })()`);
     check(
@@ -588,8 +596,9 @@ async function run() {
     );
     check(
       JSON.stringify(initial.nav) ===
-        JSON.stringify(['事项', '计划', '总结']),
-      '底部导航按事项、计划、总结排列',
+        JSON.stringify(['事项', '计划', '总结', '实际']) &&
+        Math.max(...initial.navWidths) - Math.min(...initial.navWidths) <= 1,
+      '底部导航按事项、计划、总结、实际排列',
     );
     check(
       initial.navFixed &&
@@ -608,6 +617,8 @@ async function run() {
         input.dispatchEvent(new Event('input', { bubbles: true }));
         input.dispatchEvent(new Event('change', { bubbles: true }));
       };
+      setInput('#start-date', ${JSON.stringify(customRecordDate.value)});
+      setInput('#end-date', ${JSON.stringify(customRecordDate.value)});
       setInput('#start-time', '09:30');
       setInput('#end-time', '10:45');
       return new Promise((resolve) => setTimeout(() => resolve(
@@ -622,14 +633,50 @@ async function run() {
       setter.call(input, '09:00');
       input.dispatchEvent(new Event('input', { bubbles: true }));
       input.dispatchEvent(new Event('change', { bubbles: true }));
+      return new Promise((resolve) => setTimeout(() => {
+        const startDate = document.querySelector('#start-date');
+        const expectedEnd = new Date(startDate.value + 'T00:00');
+        expectedEnd.setDate(expectedEnd.getDate() + 1);
+        const expectedEndValue = [
+          expectedEnd.getFullYear(),
+          String(expectedEnd.getMonth() + 1).padStart(2, '0'),
+          String(expectedEnd.getDate()).padStart(2, '0'),
+        ].join('-');
+        resolve({
+          error: document.querySelector('#time-error')?.textContent?.trim(),
+          disabled: document.querySelector('button[type="submit"]')?.disabled,
+          endDate: document.querySelector('#end-date')?.value,
+          expectedEndValue,
+          duration: document.querySelector('.duration-panel__value')?.textContent?.trim(),
+        });
+      }, 40));
+    })()`);
+    check(
+      !reversed.error &&
+        !reversed.disabled &&
+        reversed.endDate === reversed.expectedEndValue &&
+        reversed.duration === '23小时30分钟',
+      '相同日期下结束时刻早于开始时刻时默认顺延到后一天',
+    );
+
+    const manuallySameDay = await evaluate(`(() => {
+      const startDate = document.querySelector('#start-date');
+      const input = document.querySelector('#end-date');
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+      setter.call(input, startDate.value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new Event('change', { bubbles: true }));
       return new Promise((resolve) => setTimeout(() => resolve({
         error: document.querySelector('#time-error')?.textContent?.trim(),
         disabled: document.querySelector('button[type="submit"]')?.disabled,
+        endDate: input.value,
       }), 40));
     })()`);
     check(
-      reversed.error === '结束时间不能早于开始时间' && reversed.disabled,
-      '结束早于开始时显示错误并禁用记录',
+      manuallySameDay.endDate === customRecordDate.value &&
+        manuallySameDay.error === '结束时间不能早于开始时间' &&
+        manuallySameDay.disabled,
+      '主动选择较早结束日期时不会被自动改写，并阻止无效记录',
     );
 
     await evaluate(`(() => {
@@ -663,9 +710,9 @@ async function run() {
     check(
       oldHabitsRoute.hash === '#/' &&
         oldHabitsRoute.oldPageAbsent &&
-        oldHabitsRoute.navCount === 3 &&
-        oldHabitsRoute.panelCount === 3,
-      '常做事项页已移除，主导航保留事项、计划和总结',
+        oldHabitsRoute.navCount === 4 &&
+        oldHabitsRoute.panelCount === 4,
+      '常做事项页已移除，主导航保留事项、计划、总结和实际',
     );
 
     await evaluate("document.querySelector('.timer-page .habit-add').click()");
@@ -1083,7 +1130,8 @@ async function run() {
       };
       setControl('#start-time', '09:30', HTMLInputElement.prototype);
       setControl('#end-time', '10:45', HTMLInputElement.prototype);
-      setControl('#record-date', ${JSON.stringify(customRecordDate.value)}, HTMLInputElement.prototype);
+      setControl('#start-date', ${JSON.stringify(customRecordDate.value)}, HTMLInputElement.prototype);
+      setControl('#end-date', ${JSON.stringify(customRecordDate.value)}, HTMLInputElement.prototype);
       setControl('#activity', '写周报（临时补充）', HTMLTextAreaElement.prototype);
       const detail = document.querySelector('#detail');
       const textSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
@@ -1109,9 +1157,10 @@ async function run() {
         detail: document.querySelector('#detail')?.value,
         start: document.querySelector('#start-time')?.value,
         end: document.querySelector('#end-time')?.value,
-        recordDate: document.querySelector('#record-date')?.value,
-        recordDateLabel: document.querySelector('.current-date-control__value')?.textContent?.trim(),
-        summaryButtons: document.querySelectorAll('.daily-toggle').length,
+        recordDate: document.querySelector('#start-date')?.value,
+        endRecordDate: document.querySelector('#end-date')?.value,
+        recordDateLabel: document.querySelector('.timer-date-control .current-date-control__value')?.textContent?.trim(),
+        summaryButtons: document.querySelectorAll('.summary-page .daily-toggle').length,
         stored,
       };
     })()`);
@@ -1143,6 +1192,7 @@ async function run() {
         /^\d{2}:\d{2}$/.test(afterRecord.start) &&
         afterRecord.start === afterRecord.end &&
         afterRecord.recordDate === savedAtStamp &&
+        afterRecord.endRecordDate === savedAtStamp &&
         afterRecord.recordDateLabel === savedAtLabel &&
         afterRecord.summaryButtons === 1,
       '保存后表单与日期重置且每日总结立即生成所选日期按钮',
@@ -1397,15 +1447,15 @@ async function run() {
       'Esc、关闭按钮和遮罩均可关闭弹窗并将焦点还给入口按钮',
     );
 
-    await evaluate("document.querySelector('.daily-toggle')?.click()");
+    await evaluate("document.querySelector('.summary-page .daily-toggle')?.click()");
     await delay(40);
     const recordView = await evaluate(`({
-      date: document.querySelector('.daily-panel__date')?.textContent?.trim(),
-      time: document.querySelector('.daily-table__record-row .daily-table__time-range')?.textContent?.trim(),
-      activity: document.querySelector('.daily-table__record-row .daily-table__activity')?.textContent?.trim(),
-      duration: document.querySelector('.daily-table__record-row .daily-table__duration--record')?.textContent?.trim(),
-      detail: document.querySelector('.daily-table__record-row .daily-table__detail')?.textContent?.trim(),
-      interactive: document.querySelector('.daily-table__record-row')?.classList.contains('is-interactive'),
+      date: document.querySelector('.summary-page .daily-panel__date')?.textContent?.trim(),
+      time: document.querySelector('.summary-page .daily-table__record-row .daily-table__time-range')?.textContent?.trim(),
+      activity: document.querySelector('.summary-page .daily-table__record-row .daily-table__activity')?.textContent?.trim(),
+      duration: document.querySelector('.summary-page .daily-table__record-row .daily-table__duration--record')?.textContent?.trim(),
+      detail: document.querySelector('.summary-page .daily-table__record-row .daily-table__detail')?.textContent?.trim(),
+      interactive: document.querySelector('.summary-page .daily-table__record-row')?.classList.contains('is-interactive'),
     })`);
     check(
       recordView.date === expectedRecordDate,
@@ -1630,13 +1680,13 @@ async function run() {
         importCase.content,
         importCase.mimeType,
       );
-      await evaluate("document.querySelector('.daily-toggle')?.click()");
+      await evaluate("document.querySelector('.summary-page .daily-toggle')?.click()");
       await delay(30);
       const importedState = await evaluate(`({
         stored: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]'),
-        summaryRows: document.querySelectorAll('.daily-table__record-row').length,
-        activity: document.querySelector('.daily-table__record-row .daily-table__activity')?.textContent?.trim(),
-        detail: document.querySelector('.daily-table__record-row .daily-table__detail')?.textContent,
+        summaryRows: document.querySelectorAll('.summary-page .daily-table__record-row').length,
+        activity: document.querySelector('.summary-page .daily-table__record-row .daily-table__activity')?.textContent?.trim(),
+        detail: document.querySelector('.summary-page .daily-table__record-row .daily-table__detail')?.textContent,
         dialogClosed: !document.querySelector('.record-transfer-dialog'),
       })`);
       const importedRecord = importedState.stored[0];
@@ -1666,12 +1716,12 @@ async function run() {
 
       if (importCase.key === 'json') {
         const importedSummary = await evaluate(`({
-          dates: [...document.querySelectorAll('.daily-toggle__date')]
+          dates: [...document.querySelectorAll('.summary-page .daily-toggle__date')]
             .map((node) => node.textContent?.trim()),
-          metas: [...document.querySelectorAll('.daily-toggle__meta')]
+          metas: [...document.querySelectorAll('.summary-page .daily-toggle__meta')]
             .map((node) => node.textContent?.trim()),
-          activity: document.querySelector('.daily-table__activity')?.textContent?.trim(),
-          detail: document.querySelector('.daily-table__detail')?.textContent,
+          activity: document.querySelector('.summary-page .daily-table__activity')?.textContent?.trim(),
+          detail: document.querySelector('.summary-page .daily-table__detail')?.textContent,
         })`);
         check(
           JSON.stringify(importedSummary.dates) ===
@@ -1871,11 +1921,11 @@ async function run() {
       "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '每日总结'",
       '刷新后未返回总结页',
     );
-    await evaluate("document.querySelector('.daily-toggle')?.click()");
+    await evaluate("document.querySelector('.summary-page .daily-toggle')?.click()");
     await delay(30);
     const persisted = await evaluate(`({
-      rows: document.querySelectorAll('.daily-table__record-row').length,
-      activity: document.querySelector('.daily-table__record-row .daily-table__activity')?.textContent?.trim(),
+      rows: document.querySelectorAll('.summary-page .daily-table__record-row').length,
+      activity: document.querySelector('.summary-page .daily-table__record-row .daily-table__activity')?.textContent?.trim(),
       habits: JSON.parse(localStorage.getItem('timebook.habits.v1') || '[]').map((item) => item.name),
       habitDetails: JSON.parse(localStorage.getItem('timebook.habits.v1') || '[]').map((item) => item.detail),
     })`);
@@ -1887,7 +1937,7 @@ async function run() {
       '刷新页面后记录与常做事项仍从 localStorage 恢复',
     );
 
-    await evaluate("document.querySelector('.daily-table__record-row.is-interactive')?.click()");
+    await evaluate("document.querySelector('.summary-page .daily-table__record-row.is-interactive')?.click()");
     await waitFor(
       "Boolean(document.querySelector('.habit-sheet[aria-label=\"编辑记录事项\"]'))",
       '点击总结中的记录后未打开编辑弹层',
@@ -1905,8 +1955,8 @@ async function run() {
     );
     const afterRecordDelete = await evaluate(`({
       stored: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]').length,
-      summaryButtons: document.querySelectorAll('.daily-toggle').length,
-      summaryEmpty: document.querySelector('.summary-scroll-box .empty-state p')?.textContent?.trim(),
+      summaryButtons: document.querySelectorAll('.summary-page .daily-toggle').length,
+      summaryEmpty: document.querySelector('.summary-page .summary-scroll-box .empty-state p')?.textContent?.trim(),
       sheetClosed: !document.querySelector('.habit-sheet'),
     })`);
     check(
@@ -1927,6 +1977,7 @@ async function run() {
       { hash: '#/', name: 'timer' },
       { hash: '#/plans', name: 'plans' },
       { hash: '#/summary', name: 'summary' },
+      { hash: '#/actual', name: 'actual' },
     ];
     for (const route of mobileRoutes) {
       await evaluate(`location.hash = ${JSON.stringify(route.hash)}`);
@@ -2098,6 +2149,8 @@ async function run() {
       return observed;
     }
 
+    await evaluate("location.hash = '#/summary'");
+    await delay(340);
     const summaryToPlans = await swipe(120);
     await waitFor(
       "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '每日计划'",
@@ -2173,11 +2226,30 @@ async function run() {
       '松手后从计划页进入每日总结页',
     );
 
-    const summaryBoundary = await swipe(-120);
+    const summaryToActual = await swipe(-120);
+    await waitFor(
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '实际'",
+      '每日总结页手指从右往左滑未进入实际页',
+    );
     check(
-      (await evaluate('location.hash')) === '#/summary' &&
-        summaryBoundary.dragging,
-      '每日总结页继续从右往左滑有阻尼并回弹，不会越界',
+      summaryToActual.dragging &&
+        Math.abs(summaryToActual.panelLefts[2] + 120) <= 2 &&
+        Math.abs(summaryToActual.panelLefts[3] - (summaryToActual.viewport - 120)) <= 2 &&
+        summaryToActual.hash === '#/summary' &&
+        (await evaluate('location.hash')) === '#/actual',
+      '每日总结页手指从右往左滑时实际页从右侧跟手进入',
+    );
+
+    const actualBoundary = await swipe(-120);
+    check(
+      (await evaluate('location.hash')) === '#/actual' &&
+        actualBoundary.dragging,
+      '实际页继续从右往左滑有阻尼并回弹，不会越界',
+    );
+    await swipe(50);
+    await waitFor(
+      "document.querySelector('.page-panel[data-active=\"true\"] h1')?.textContent === '每日总结'",
+      '实际页短距离快速从左往右滑未返回总结页',
     );
 
     const shortSummaryToPlans = await swipe(50);
@@ -2396,7 +2468,7 @@ async function run() {
       const activity = fields.querySelector('input[type="text"]');
       const detail = row.querySelector('.plan-row__detail');
       const group = row.closest('.plan-row-group');
-      const add = group.querySelector('.plan-row__add');
+      const add = row.querySelector('.plan-row__add');
       const remove = row.querySelector('.plan-row__delete');
       const detailRow = row.querySelector('.plan-row__detail-row');
       const timerTime = document.querySelector('.timer-page #start-time');
@@ -2441,12 +2513,13 @@ async function run() {
         activityWidth: activityBox.width,
         detailHeight: detailBox.height,
         detailBelowFields: detailBox.top >= fieldsBox.bottom,
-        detailFillsLeft:
-          Math.abs(detailBox.left - detailRowBox.left) <= 1,
-        addOutsideRow: !row.contains(add),
-        addBelowRow:
-          Math.abs(addBox.left - rowBox.left) <= 1 &&
-          addBox.top >= rowBox.bottom,
+        addInsideRow: row.contains(add),
+        addAtLeft:
+          Math.abs(addBox.left - detailRowBox.left) <= 1 &&
+          addBox.right < detailBox.left,
+        addSharesDetailRow:
+          Math.abs(addBox.top - detailBox.top) <= 1 &&
+          Math.abs(addBox.bottom - detailBox.bottom) <= 1,
         addUsesCompactSize:
           Math.abs(addBox.width - 44) <= 1 &&
           addBox.height >= 39,
@@ -2468,8 +2541,8 @@ async function run() {
           endBox.right <= fieldsBox.right &&
           activityBox.left >= fieldsBox.left &&
           activityBox.right <= fieldsBox.right &&
-          addBox.left >= group.getBoundingClientRect().left &&
-          addBox.right <= group.getBoundingClientRect().right,
+          addBox.left >= detailRowBox.left &&
+          addBox.right <= detailRowBox.right,
         planTimeTypography: typography(start),
         timerTimeTypography: typography(timerTime),
         planTimeCentering: {
@@ -2515,9 +2588,9 @@ async function run() {
         activityUsesHalfRow &&
         compactPlanLayout.detailHeight <= 42 &&
         compactPlanLayout.detailBelowFields &&
-        compactPlanLayout.detailFillsLeft &&
-        compactPlanLayout.addOutsideRow &&
-        compactPlanLayout.addBelowRow &&
+        compactPlanLayout.addInsideRow &&
+        compactPlanLayout.addAtLeft &&
+        compactPlanLayout.addSharesDetailRow &&
         compactPlanLayout.addUsesCompactSize &&
         compactPlanLayout.deleteSharesDetailRow &&
         compactPlanLayout.detailBeforeDelete &&
@@ -2535,7 +2608,7 @@ async function run() {
           JSON.stringify(
             sharedTimeStyle(compactPlanLayout.timerTimeTypography),
           ),
-      '320px 下计划时间保持 1:1:2，具体做法补齐左侧空位，添加键位于卡片外下方',
+      '320px 下计划时间保持 1:1:2，第二排为左侧添加、中间做法、右侧删除且不溢出',
     );
 
     await evaluate(
@@ -2638,7 +2711,7 @@ async function run() {
         (await evaluate(
           "document.querySelector('.plan-row-group .plan-row__add')?.getAttribute('aria-label') === '在第 1 行后添加计划'",
         )),
-      '填写完当前计划后不会自动加行，添加按钮保留在计划卡片外下方',
+      '填写完当前计划后不会自动加行，当前卡片第二排保留添加按钮',
     );
     await evaluate(
       "document.querySelector('.plan-row-group .plan-row__add').click()",
@@ -2660,11 +2733,8 @@ async function run() {
         animationName: animation?.animationName,
         animationDuration: animation?.effect?.getTiming().duration,
         addCount: document.querySelectorAll('.plan-row__add').length,
-        onlyLastHasAdd:
-          !document.querySelectorAll('.plan-row-group')[0]
-            ?.querySelector('.plan-row__add') &&
-          Boolean(document.querySelectorAll('.plan-row-group')[1]
-            ?.querySelector('.plan-row__add')),
+        everyRowHasAdd: [...document.querySelectorAll('.plan-row-group')]
+          .every((group) => Boolean(group.querySelector('.plan-row__add'))),
       };
     })()`);
     await waitFor(
@@ -2680,10 +2750,10 @@ async function run() {
         inheritedAfterFirst.entering &&
         inheritedAfterFirst.animationName === 'plan-row-unfold' &&
         inheritedAfterFirst.animationDuration === 220 &&
-        inheritedAfterFirst.addCount === 1 &&
-        inheritedAfterFirst.onlyLastHasAdd &&
+        inheritedAfterFirst.addCount === 2 &&
+        inheritedAfterFirst.everyRowHasAdd &&
         focusedAddedRow,
-      '点击添加后新行继承上一项时间并展开，加号只保留在最后一个事项下方',
+      '点击添加后新行继承上一项时间并展开，每行第二排都保留添加按钮',
     );
     await setPlanRow(0, { end: '11:05' });
     const syncedInheritedTimes = await evaluate(`(() => {
@@ -3046,22 +3116,30 @@ async function run() {
     await evaluate("location.hash = '#/summary'");
     await delay(100);
     const mergedSummaryCollapsed = await evaluate(`({
-      date: document.querySelector('.daily-toggle__date')?.textContent?.trim(),
-      meta: document.querySelector('.daily-toggle__meta')?.textContent?.trim(),
+      date: document.querySelector('.summary-page:not(.actual-page) .daily-toggle__date')?.textContent?.trim(),
+      meta: document.querySelector('.summary-page:not(.actual-page) .daily-toggle__meta')?.textContent?.trim(),
     })`);
-    await evaluate("document.querySelector('.daily-toggle').click()");
+    await evaluate("document.querySelector('.summary-page:not(.actual-page) .daily-toggle').click()");
     await delay(80);
     const mergedSummary = await evaluate(`(() => {
-      const groups = [...document.querySelectorAll('.daily-table__plan-group')];
-      const unmatched = document.querySelector('.daily-table__unmatched-group');
-      const firstPlan = groups[0]?.querySelector('.daily-table__plan-row');
-      const firstRecord = groups[0]?.querySelector('.daily-table__record-row');
+      const page = document.querySelector('.summary-page:not(.actual-page)');
+      const groups = [...page.querySelectorAll('.daily-table__plan-group')];
+      const unmatched = page.querySelector('.daily-table__unmatched-group');
+      const timelineRows = [...page.querySelectorAll('.daily-table__timeline-group tr')];
+      const timeline = timelineRows.map((row) => ({
+        kind: row.classList.contains('daily-table__plan-row') ? 'plan' : 'record',
+        activity: row.querySelector('.daily-table__activity')?.textContent?.trim(),
+        time: row.querySelector('.daily-table__time-range')?.textContent?.replace(/\\s+/g, ''),
+        duration: row.querySelector('.daily-table__duration')?.textContent?.trim(),
+      }));
+      const firstPlan = timelineRows.find((row) => row.classList.contains('daily-table__plan-row'));
+      const firstRecord = timelineRows.find((row) => row.classList.contains('daily-table__record-row'));
       const firstContentCell = firstPlan?.querySelector('.daily-table__content');
       const firstContentBounds = firstContentCell?.getBoundingClientRect();
       const recordActivity = firstRecord?.querySelector('.daily-table__activity');
       const recordDetail = firstRecord?.querySelector('.daily-table__detail');
       const planActivity = firstPlan?.querySelector('.daily-table__activity');
-      const durations = [...document.querySelectorAll('.daily-table__duration')];
+      const durations = [...page.querySelectorAll('.daily-table__duration')];
       const firstTimeCell = firstPlan?.querySelector('.daily-table__time');
       const firstTimeRange = firstPlan?.querySelector('.daily-table__time-range');
       const firstDuration = firstPlan?.querySelector('.daily-table__duration');
@@ -3069,7 +3147,7 @@ async function run() {
       const timeRangeBounds = firstTimeRange?.getBoundingClientRect();
       const durationBounds = firstDuration?.getBoundingClientRect();
       const durationStyle = firstDuration ? getComputedStyle(firstDuration) : null;
-      const table = document.querySelector('.daily-table');
+      const table = page.querySelector('.daily-table');
       const tableBodies = [...(table?.querySelectorAll('tbody') ?? [])];
       const firstBodyRows = [...(tableBodies[0]?.rows ?? [])];
       const secondBodyRows = [...(tableBodies[1]?.rows ?? [])];
@@ -3093,7 +3171,8 @@ async function run() {
               duration: row.querySelector('.daily-table__duration')?.textContent?.trim(),
             })),
         })),
-        unmatchedLabelCount: document.querySelectorAll('.daily-table__group-label').length,
+        timeline,
+        unmatchedLabelCount: page.querySelectorAll('.daily-table__group-label').length,
         unmatchedRecords: [...(unmatched?.querySelectorAll('.daily-table__record-row') ?? [])]
           .map((row) => row.querySelector('.daily-table__activity')?.textContent?.trim()),
         unmatchedDurations: [...(unmatched?.querySelectorAll('.daily-table__record-row') ?? [])]
@@ -3133,8 +3212,8 @@ async function run() {
           const text = node.textContent?.trim() ?? '';
           return !text.startsWith('计划') && !text.startsWith('实际');
         }),
-        outerSolid: firstPlan ? getComputedStyle(firstPlan.querySelector('td')).borderTopStyle : '',
-        dashedSeparator: firstRecord ? getComputedStyle(firstRecord.querySelector('td')).borderTopStyle : '',
+        outerSolid: timelineRows[0] ? getComputedStyle(timelineRows[0].querySelector('td')).borderTopStyle : '',
+        dashedSeparator: timelineRows[1] ? getComputedStyle(timelineRows[1].querySelector('td')).borderTopStyle : '',
         borderSpacing: table ? getComputedStyle(table).borderSpacing : '',
         rowGapsConnected: Boolean(
           firstRowBounds &&
@@ -3150,6 +3229,11 @@ async function run() {
             const cell = row.querySelector('td');
             return cell ? getComputedStyle(cell).borderLeftStyle === 'solid' : false;
           }),
+        timelineConnected: timelineRows.every((row, index) =>
+          index === 0 ||
+          Math.abs(row.getBoundingClientRect().top -
+            timelineRows[index - 1].getBoundingClientRect().bottom) <= 1),
+        timelineBodyCount: tableBodies.length,
         outerRadius: firstLeftCell ? getComputedStyle(firstLeftCell).borderTopLeftRadius : '',
         joinedRadii: [
           joinedFirstCell ? getComputedStyle(joinedFirstCell).borderBottomLeftRadius : '',
@@ -3164,36 +3248,26 @@ async function run() {
       '总结日期按钮合并已保存计划与记录并分别显示数量',
     );
     check(
-      mergedSummary.groups.length === 3 &&
-        mergedSummary.groups[0].planTime === '10:20-11:00' &&
-        mergedSummary.groups[0].planDuration === '40分钟' &&
-        JSON.stringify(mergedSummary.groups[0].records) ===
+      JSON.stringify(mergedSummary.timeline.map(({ kind, activity, duration }) =>
+        ({ kind, activity, duration }))) ===
           JSON.stringify([
-            { time: '10:25-11:20', activity: '实际记录 A', duration: '55分钟' },
-            { time: '11:20-12:00', activity: '实际记录 C', duration: '40分钟' },
+            { kind: 'record', activity: '早于计划的记录', duration: '30分钟' },
+            { kind: 'plan', activity: '写方案（修订）', duration: '40分钟' },
+            { kind: 'record', activity: '实际记录 A', duration: '55分钟' },
+            { kind: 'plan', activity: '计划模板', duration: '30分钟' },
+            { kind: 'record', activity: '实际记录 C', duration: '40分钟' },
+            { kind: 'plan', activity: '无记录计划', duration: '30分钟' },
           ]) &&
-        mergedSummary.groups[1].planTime === '11:10-11:40' &&
-        mergedSummary.groups[1].planDuration === '30分钟' &&
-        JSON.stringify(mergedSummary.groups[1].records) ===
-          JSON.stringify([
-            { time: '11:20-12:00', activity: '实际记录 C', duration: '40分钟' },
-          ]) &&
-        mergedSummary.groups[2].plan === '无记录计划' &&
-        mergedSummary.groups[2].planDuration === '30分钟' &&
-        mergedSummary.groups[2].records.length === 0 &&
         mergedSummary.unmatchedLabelCount === 0 &&
-        JSON.stringify(mergedSummary.unmatchedRecords) ===
-          JSON.stringify(['早于计划的记录']) &&
-        JSON.stringify(mergedSummary.unmatchedDurations) ===
-          JSON.stringify(['30分钟']),
-      '总结按行显示计划与实际时长，无匹配不占位且不增加额外合计',
+        mergedSummary.unmatchedRecords.length === 0,
+      '总结按开始时间合并计划和唯一记录，早于首项计划的记录排在最前',
     );
     check(
       mergedSummary.planColor === 'rgb(110, 102, 92)' &&
         mergedSummary.recordColor === 'rgb(166, 90, 58)' &&
         mergedSummary.recordDetailColor === 'rgb(138, 72, 48)' &&
         mergedSummary.durationColor === 'rgb(138, 106, 22)' &&
-        mergedSummary.durationCount === 7 &&
+        mergedSummary.durationCount === 6 &&
         mergedSummary.timeColumnWidth >= 119 &&
         mergedSummary.timeContentGap >= 20 &&
         mergedSummary.durationCentered &&
@@ -3205,11 +3279,118 @@ async function run() {
     );
     check(
       /^0px(?: 0px)?$/.test(mergedSummary.borderSpacing) &&
-        mergedSummary.rowGapsConnected &&
+        mergedSummary.timelineConnected &&
+        mergedSummary.timelineBodyCount === 1 &&
         mergedSummary.outerRadius === '8px' &&
-        JSON.stringify(mergedSummary.joinedRadii) ===
-          JSON.stringify(['0px', '0px']),
-      '总结相邻行与分组的侧边连线连续，只有整张表格最外侧保留圆角',
+        mergedSummary.joinedRadii[0] === '8px',
+      '总结时间线连续连接且只有整张表格最外侧保留圆角',
+    );
+
+    await evaluate(`(() => {
+      const plans = JSON.parse(localStorage.getItem('timebook.plans.v1') || '[]');
+      plans.push({
+        date: '2026-12-30',
+        updatedAt: '2026-12-30T00:00:00.000Z',
+        items: [{
+          id: 'plan-only-day',
+          startTime: '09:00',
+          endTime: '10:00',
+          activity: '只有计划',
+          detail: '',
+        }],
+      });
+      localStorage.setItem('timebook.plans.v1', JSON.stringify(plans));
+    })()`);
+    await reload();
+    await evaluate("location.hash = '#/actual'");
+    await delay(340);
+    const actualCollapsed = await evaluate(`({
+      dates: document.querySelectorAll('.actual-page .daily-toggle').length,
+      meta: document.querySelector('.actual-page .daily-toggle__meta')?.textContent?.trim(),
+    })`);
+    await evaluate("document.querySelector('.actual-page .daily-toggle').click()");
+    await delay(60);
+    const actualExpanded = await evaluate(`({
+      planRows: document.querySelectorAll('.actual-page .daily-table__plan-row').length,
+      records: [...document.querySelectorAll('.actual-page .daily-table__record-row')]
+        .map((row) => row.querySelector('.daily-table__activity')?.textContent?.trim()),
+      selected: document.querySelectorAll('.actual-page .is-current-plan').length,
+    })`);
+    await evaluate(`(() => {
+      const page = document.querySelector('.actual-page');
+      const fire = (type) => page.dispatchEvent(new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 31,
+        pointerType: 'touch',
+        isPrimary: true,
+        button: 0,
+        buttons: type === 'pointerdown' ? 1 : 0,
+        clientX: 180,
+        clientY: 620,
+      }));
+      fire('pointerdown');
+      fire('pointerup');
+    })()`);
+    await delay(20);
+    const actualAfterSingleTap = await evaluate(
+      "document.querySelectorAll('.actual-page .daily-toggle[aria-expanded=\"true\"]').length",
+    );
+    await evaluate(`(() => {
+      const page = document.querySelector('.actual-page');
+      const fire = (type) => page.dispatchEvent(new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 31,
+        pointerType: 'touch',
+        isPrimary: true,
+        button: 0,
+        buttons: type === 'pointerdown' ? 1 : 0,
+        clientX: 181,
+        clientY: 621,
+      }));
+      fire('pointerdown');
+      fire('pointerup');
+    })()`);
+    await delay(30);
+    const actualAfterDoubleTap = await evaluate(
+      "document.querySelectorAll('.actual-page .daily-toggle[aria-expanded=\"true\"]').length",
+    );
+    await evaluate("document.querySelector('.actual-page .daily-toggle').click()");
+    await delay(30);
+    await evaluate(`(() => {
+      const row = document.querySelector('.actual-page .daily-table__record-row');
+      const fire = (type) => row.dispatchEvent(new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 32,
+        pointerType: 'touch',
+        isPrimary: true,
+        button: 0,
+        buttons: type === 'pointerdown' ? 1 : 0,
+        clientX: 200,
+        clientY: 300,
+      }));
+      for (let index = 0; index < 2; index += 1) {
+        fire('pointerdown');
+        fire('pointerup');
+      }
+    })()`);
+    await delay(20);
+    const actualAfterRowDoubleTap = await evaluate(
+      "document.querySelectorAll('.actual-page .daily-toggle[aria-expanded=\"true\"]').length",
+    );
+    check(
+      actualCollapsed.dates === 1 &&
+        actualCollapsed.meta === '3条记录' &&
+        actualExpanded.planRows === 0 &&
+        actualExpanded.selected === 0 &&
+        JSON.stringify(actualExpanded.records) ===
+          JSON.stringify(['早于计划的记录', '实际记录 A', '实际记录 C']) &&
+        actualAfterSingleTap === 1 &&
+        actualAfterDoubleTap === 0 &&
+        actualAfterRowDoubleTap === 1,
+      '实际页只展示有记录的日期与唯一记录，并支持双击空白处收起',
     );
 
     await evaluate(`(() => {
@@ -3308,16 +3489,16 @@ async function run() {
       recordsRoute.hash === '#/summary' &&
         recordsRoute.heading === '每日总结' &&
         recordsRoute.recordPageAbsent &&
-        recordsRoute.panelCount === 3,
+        recordsRoute.panelCount === 4,
       '旧记录地址自动转到每日总结且记录页不再挂载',
     );
 
     await delay(340);
     const summaryCollapsed = await evaluate(`(() => ({
-      dates: [...document.querySelectorAll('.daily-toggle__date')].map((node) => node.textContent?.trim()),
-      metas: [...document.querySelectorAll('.daily-toggle__meta')].map((node) => node.textContent?.trim()),
-      expanded: [...document.querySelectorAll('.daily-toggle')].map((button) => button.getAttribute('aria-expanded')),
-      panelCount: document.querySelectorAll('.daily-panel').length,
+      dates: [...document.querySelectorAll('.summary-page .daily-toggle__date')].map((node) => node.textContent?.trim()),
+      metas: [...document.querySelectorAll('.summary-page .daily-toggle__meta')].map((node) => node.textContent?.trim()),
+      expanded: [...document.querySelectorAll('.summary-page .daily-toggle')].map((button) => button.getAttribute('aria-expanded')),
+      panelCount: document.querySelectorAll('.summary-page .daily-panel').length,
       pageScrollLocked: document.documentElement.scrollHeight <= window.innerHeight &&
         document.body.scrollHeight <= window.innerHeight,
     }))()`);
@@ -3338,7 +3519,7 @@ async function run() {
       '每日总结按日期倒序生成按钮，默认全部收起并显示记录数量',
     );
 
-    await evaluate("document.querySelector('.daily-toggle').click()");
+    await evaluate("document.querySelector('.summary-page .daily-toggle').click()");
     await delay(60);
     if (process.env.E2E_SCREENSHOT_DIR) {
       mkdirSync(process.env.E2E_SCREENSHOT_DIR, { recursive: true });
@@ -3356,20 +3537,20 @@ async function run() {
       );
     }
     const summaryExpanded = await evaluate(`(() => {
-      const box = document.querySelector('.summary-scroll-box');
+      const box = document.querySelector('.summary-page .summary-scroll-box');
       box.scrollTop = 70;
-      const rows = [...document.querySelectorAll('.daily-table__record-row')];
+      const rows = [...document.querySelectorAll('.summary-page .daily-table__record-row')];
       return {
-        expandedCount: document.querySelectorAll('.daily-toggle[aria-expanded="true"]').length,
-        firstExpanded: document.querySelector('.daily-toggle')?.getAttribute('aria-expanded'),
-        panelHeading: document.querySelector('.daily-panel__date')?.textContent?.trim(),
-        headerCount: document.querySelectorAll('.daily-table th, .daily-table thead').length,
-        groupLabelCount: document.querySelectorAll('.daily-table__group-label').length,
+        expandedCount: document.querySelectorAll('.summary-page .daily-toggle[aria-expanded="true"]').length,
+        firstExpanded: document.querySelector('.summary-page .daily-toggle')?.getAttribute('aria-expanded'),
+        panelHeading: document.querySelector('.summary-page .daily-panel__date')?.textContent?.trim(),
+        headerCount: document.querySelectorAll('.summary-page .daily-table th, .daily-table thead').length,
+        groupLabelCount: document.querySelectorAll('.summary-page .daily-table__group-label').length,
         times: rows.map((row) => row.querySelector('.daily-table__time-range')?.textContent?.trim()),
         activities: rows.map((row) => row.querySelector('.daily-table__activity')?.textContent?.trim()),
         details: rows.map((row) => row.querySelector('.daily-table__detail')?.textContent),
         cellsPerRow: rows.map((row) => row.querySelectorAll('td').length),
-        semanticTable: document.querySelector('.daily-table')?.tagName === 'TABLE',
+        semanticTable: document.querySelector('.summary-page .daily-table')?.tagName === 'TABLE',
         boxOverflowY: getComputedStyle(box).overflowY,
         boxScrollHeight: box.scrollHeight,
         boxClientHeight: box.clientHeight,
@@ -3410,14 +3591,14 @@ async function run() {
       '每日总结展开内容只在固定大框内部滚动',
     );
 
-    await evaluate("document.querySelectorAll('.daily-toggle')[1].click()");
+    await evaluate("document.querySelectorAll('.summary-page .daily-toggle')[1].click()");
     await delay(60);
     const accordionSwitched = await evaluate(`({
-      expandedDates: [...document.querySelectorAll('.daily-toggle[aria-expanded="true"] .daily-toggle__date')]
+      expandedDates: [...document.querySelectorAll('.summary-page .daily-toggle[aria-expanded="true"] .daily-toggle__date')]
         .map((node) => node.textContent?.trim()),
-      openPanelDates: [...document.querySelectorAll('.daily-panel__date')]
+      openPanelDates: [...document.querySelectorAll('.summary-page .daily-panel__date')]
         .map((node) => node.textContent?.trim()),
-      panelCount: document.querySelectorAll('.daily-panel').length,
+      panelCount: document.querySelectorAll('.summary-page .daily-panel').length,
     })`);
     check(
       JSON.stringify(accordionSwitched.expandedDates) ===
@@ -3428,16 +3609,43 @@ async function run() {
       '点击另一日期时自动收起前一天，保持单开手风琴',
     );
 
-    await evaluate("document.querySelectorAll('.daily-toggle')[1].click()");
+    await evaluate("document.querySelectorAll('.summary-page .daily-toggle')[1].click()");
     await delay(60);
     const accordionClosed = await evaluate(`({
-      expandedCount: document.querySelectorAll('.daily-toggle[aria-expanded="true"]').length,
-      panelCount: document.querySelectorAll('.daily-panel').length,
+      expandedCount: document.querySelectorAll('.summary-page .daily-toggle[aria-expanded="true"]').length,
+      panelCount: document.querySelectorAll('.summary-page .daily-panel').length,
     })`);
     check(
       accordionClosed.expandedCount === 0 &&
         accordionClosed.panelCount === 0,
       '再次点击当前日期可收起汇总表格',
+    );
+    await evaluate("document.querySelector('.summary-page .daily-toggle').click()");
+    await delay(20);
+    await evaluate(`(() => {
+      const page = document.querySelector('.summary-page');
+      const fire = (type) => page.dispatchEvent(new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 30,
+        pointerType: 'touch',
+        isPrimary: true,
+        button: 0,
+        buttons: type === 'pointerdown' ? 1 : 0,
+        clientX: 120,
+        clientY: 640,
+      }));
+      for (let index = 0; index < 2; index += 1) {
+        fire('pointerdown');
+        fire('pointerup');
+      }
+    })()`);
+    await delay(30);
+    check(
+      (await evaluate(
+        "document.querySelectorAll('.summary-page .daily-toggle[aria-expanded=\"true\"]').length",
+      )) === 0,
+      '总结页双击空白位置可收起当前日期',
     );
 
     const editFixtureRecords = [
@@ -3512,7 +3720,7 @@ async function run() {
     async function openSummaryDay(date) {
       await evaluate(`document.querySelector('[data-date-toggle="${date}"]')?.click()`);
       await waitFor(
-        `document.querySelector('.daily-toggle[aria-expanded="true"]')?.dataset.dateToggle === '${date}'`,
+        `document.querySelector('.summary-page .daily-toggle[aria-expanded="true"]')?.dataset.dateToggle === '${date}'`,
         `每日总结未展开 ${date}`,
       );
     }
@@ -3528,7 +3736,13 @@ async function run() {
           input.dispatchEvent(new Event('input', { bubbles: true }));
           input.dispatchEvent(new Event('change', { bubbles: true }));
         };
-        setInput(sheet.querySelector('input[type="date"]'), ${JSON.stringify(draft.date)});
+        const dates = sheet.querySelectorAll('input[type="date"]');
+        [...dates].forEach((input, index) => setInput(
+          input,
+          index === 0
+            ? ${JSON.stringify(draft.date)}
+            : ${JSON.stringify(draft.endDate ?? draft.date)},
+        ));
         const times = sheet.querySelectorAll('input[type="time"]');
         setInput(times[0], ${JSON.stringify(draft.startTime)});
         setInput(times[1], ${JSON.stringify(draft.endTime)});
@@ -3614,7 +3828,7 @@ async function run() {
     })()`);
     await evaluate("document.querySelector('[data-date-toggle=\"2026-12-25\"]').click()");
     await waitFor(`(() => {
-      const box = document.querySelector('.summary-scroll-box');
+      const box = document.querySelector('.summary-page .summary-scroll-box');
       const row = document.querySelector('[data-summary-entry="plan:current-c"]');
       if (!box || !row) return false;
       const boxRect = box.getBoundingClientRect();
@@ -3623,9 +3837,9 @@ async function run() {
       return Math.abs((rowRect.top + rowRect.bottom) / 2 - center) <= 2;
     })()`, '当前计划未自动滚动到总结区域中间');
     const currentPlanLayout = await evaluate(`(() => {
-      const box = document.querySelector('.summary-scroll-box');
+      const box = document.querySelector('.summary-page .summary-scroll-box');
       const row = document.querySelector('[data-summary-entry="plan:current-c"]');
-      const selected = [...document.querySelectorAll('.daily-table__plan-row.is-current-plan')];
+      const selected = [...document.querySelectorAll('.summary-page .daily-table__plan-row.is-current-plan')];
       return {
         selectedCount: selected.length,
         selectedKey: selected[0]?.dataset.summaryEntry,
@@ -3651,15 +3865,15 @@ async function run() {
     })()`);
     await delay(120);
     const selectionAfterClockChange = await evaluate(
-      "document.querySelector('.daily-table__plan-row.is-current-plan')?.dataset.summaryEntry",
+      "document.querySelector('.summary-page .daily-table__plan-row.is-current-plan')?.dataset.summaryEntry",
     );
     await evaluate("document.querySelector('[data-date-toggle=\"2026-12-25\"]').click()");
     await waitFor(
-      "document.querySelectorAll('.daily-toggle[aria-expanded=\"true\"]').length === 0",
+      "document.querySelectorAll('.summary-page .daily-toggle[aria-expanded=\"true\"]').length === 0",
       '当前计划所在日期未收起',
     );
     const afterCollapseScroll = await evaluate(
-      "document.querySelector('.summary-scroll-box').scrollTop",
+      "document.querySelector('.summary-page .summary-scroll-box').scrollTop",
     );
     await evaluate(`(() => {
       window.__timebookSummaryNow =
@@ -3667,13 +3881,13 @@ async function run() {
       document.querySelector('[data-date-toggle="2026-12-25"]').click();
     })()`);
     await waitFor(
-      "document.querySelectorAll('.daily-toggle[aria-expanded=\"true\"]').length === 1",
+      "document.querySelectorAll('.summary-page .daily-toggle[aria-expanded=\"true\"]').length === 1",
       '今天计划未重新展开',
     );
     await delay(120);
     const noMatchState = await evaluate(`({
-      selected: document.querySelectorAll('.is-current-plan').length,
-      scrollTop: document.querySelector('.summary-scroll-box').scrollTop,
+      selected: document.querySelectorAll('.summary-page .is-current-plan').length,
+      scrollTop: document.querySelector('.summary-page .summary-scroll-box').scrollTop,
     })`);
     await evaluate("document.querySelector('[data-date-toggle=\"2026-12-25\"]').click()");
     await evaluate(`(() => {
@@ -3682,11 +3896,11 @@ async function run() {
       document.querySelector('[data-date-toggle="2026-12-25"]').click();
     })()`);
     await waitFor(
-      "document.querySelector('.is-current-plan')?.dataset.summaryEntry === 'plan:current-zero'",
+      "document.querySelector('.summary-page .is-current-plan')?.dataset.summaryEntry === 'plan:current-zero'",
       '零时长计划未在开始分钟被选中',
     );
     const zeroDurationSelected = await evaluate(
-      "document.querySelector('.is-current-plan')?.dataset.summaryEntry",
+      "document.querySelector('.summary-page .is-current-plan')?.dataset.summaryEntry",
     );
     await evaluate("document.querySelector('[data-date-toggle=\"2026-12-25\"]').click()");
     await evaluate(`(() => {
@@ -3695,7 +3909,7 @@ async function run() {
       document.querySelector('[data-date-toggle="2026-12-25"]').click();
     })()`);
     await waitFor(
-      "document.querySelector('.is-current-plan')?.dataset.summaryEntry === 'plan:after-0'",
+      "document.querySelector('.summary-page .is-current-plan')?.dataset.summaryEntry === 'plan:after-0'",
       '重新展开时未按新时间选择当前计划',
     );
     await evaluate("location.hash = '#/plans'");
@@ -3723,7 +3937,7 @@ async function run() {
     await setSummaryData(editFixtureRecords, editFixturePlans);
     await openSummaryDay('2026-12-26');
     const matchedBeforeEdit = await evaluate(`({
-      planRows: document.querySelectorAll('.daily-table__plan-row.is-interactive').length,
+      planRows: document.querySelectorAll('.summary-page .daily-table__plan-row.is-interactive').length,
       recordARows: document.querySelectorAll('[data-summary-entry="record:record-a"]').length,
       recordBRows: document.querySelectorAll('[data-summary-entry="record:record-b"]').length,
       unmatchedRows: document.querySelectorAll('[data-summary-entry="record:record-unmatched"]').length,
@@ -3731,9 +3945,9 @@ async function run() {
     check(
       matchedBeforeEdit.planRows === 2 &&
         matchedBeforeEdit.recordARows === 1 &&
-        matchedBeforeEdit.recordBRows === 2 &&
+        matchedBeforeEdit.recordBRows === 1 &&
         matchedBeforeEdit.unmatchedRows === 1,
-      '总结中的计划和记录均可交互，重复匹配记录保持原有显示关系',
+      '总结中的计划和记录均可交互，每条记录只出现一次',
     );
 
     await evaluate("document.querySelector('[data-summary-entry=\"plan:plan-a\"]')?.click()");
@@ -3874,7 +4088,7 @@ async function run() {
     await waitFor("!document.querySelector('.habit-sheet')", '计划编辑保存后弹层未关闭');
     await delay(60);
     const movedPlan = await evaluate(`({
-      expanded: document.querySelector('.daily-toggle[aria-expanded="true"]')?.dataset.dateToggle,
+      expanded: document.querySelector('.summary-page .daily-toggle[aria-expanded="true"]')?.dataset.dateToggle,
       plans: JSON.parse(localStorage.getItem('timebook.plans.v1') || '[]'),
       focusedEntry: document.activeElement?.dataset?.summaryEntry,
       activity: document.querySelector('[data-summary-entry="plan:plan-a"] .daily-table__activity')?.textContent?.trim(),
@@ -3905,10 +4119,22 @@ async function run() {
       "Boolean(document.querySelector('.habit-sheet[aria-label=\"编辑记录事项\"]'))",
       '点击记录事项后未打开编辑弹层',
     );
+    const recordEditorDates = await evaluate(`({
+      labels: [...document.querySelectorAll('.summary-edit-record-date > span')]
+        .map((node) => node.textContent?.trim()),
+      inputs: document.querySelectorAll('.summary-edit-record-date input[type="date"]').length,
+    })`);
+    check(
+      recordEditorDates.inputs === 2 &&
+        JSON.stringify(recordEditorDates.labels) ===
+          JSON.stringify(['2026年12月26日', '2026年12月26日']),
+      '总结与实际的记录编辑分别为开始和结束时间显示日期',
+    );
     await fillSummaryEditor({
       date: '2026-12-28',
-      startTime: '10:15',
-      endTime: '11:15',
+      endDate: '2026-12-29',
+      startTime: '23:30',
+      endTime: '00:45',
       activity: '记录 B（已编辑）',
       detail: '新的记录做法',
     });
@@ -3916,7 +4142,7 @@ async function run() {
     await waitFor("!document.querySelector('.habit-sheet')", '记录编辑保存后弹层未关闭');
     await delay(60);
     const movedRecord = await evaluate(`({
-      expanded: document.querySelector('.daily-toggle[aria-expanded="true"]')?.dataset.dateToggle,
+      expanded: document.querySelector('.summary-page .daily-toggle[aria-expanded="true"]')?.dataset.dateToggle,
       record: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]')
         .find((item) => item.id === 'record-b'),
       occurrences: document.querySelectorAll('[data-summary-entry="record:record-b"]').length,
@@ -3924,13 +4150,13 @@ async function run() {
     check(
       movedRecord.expanded === '2026-12-28' &&
         movedRecord.occurrences === 1 &&
-        movedRecord.record.startTime === '2026-12-28T10:15' &&
-        movedRecord.record.endTime === '2026-12-28T11:15' &&
-        movedRecord.record.durationMinutes === 60 &&
+        movedRecord.record.startTime === '2026-12-28T23:30' &&
+        movedRecord.record.endTime === '2026-12-29T00:45' &&
+        movedRecord.record.durationMinutes === 75 &&
         movedRecord.record.activity === '记录 B（已编辑）' &&
         movedRecord.record.detail === '新的记录做法' &&
         movedRecord.record.createdAt === editFixtureRecords[1].createdAt,
-      '总结中可编辑记录日期、时间与内容并自动重算时长',
+      '总结中可编辑跨日记录的开始、结束日期并自动重算时长',
     );
 
     await openSummaryDay('2026-12-26');
@@ -3970,6 +4196,51 @@ async function run() {
         afterSummaryPlanDelete.plans.length === 1 &&
         afterSummaryPlanDelete.plans[0].date === '2026-12-27',
       '总结中可确认删除计划事项，空日计划被移除但同日期记录仍保留',
+    );
+
+    await setSummaryData(editFixtureRecords, editFixturePlans);
+    await evaluate("location.hash = '#/actual'");
+    await delay(340);
+    await evaluate(
+      "document.querySelector('.actual-page [data-date-toggle=\"2026-12-26\"]').click()",
+    );
+    await waitFor(
+      "document.querySelector('.actual-page .daily-toggle[aria-expanded=\"true\"]')?.dataset.dateToggle === '2026-12-26'",
+      '实际页未展开记录日期',
+    );
+    await evaluate(
+      "document.querySelector('.actual-page [data-summary-entry=\"record:record-a\"]').click()",
+    );
+    await waitFor(
+      "Boolean(document.querySelector('.habit-sheet[aria-label=\"编辑记录事项\"]'))",
+      '实际页点击记录后未打开编辑弹层',
+    );
+    await fillSummaryEditor({
+      date: '2026-12-29',
+      endDate: '2026-12-30',
+      startTime: '23:10',
+      endTime: '01:20',
+      activity: '实际页跨日记录',
+      detail: '在实际页保存',
+    });
+    await evaluate("document.querySelector('.habit-sheet form').requestSubmit()");
+    await waitFor("!document.querySelector('.habit-sheet')", '实际页记录编辑保存后弹层未关闭');
+    await delay(50);
+    const actualEdited = await evaluate(`({
+      expanded: document.querySelector('.actual-page .daily-toggle[aria-expanded="true"]')?.dataset.dateToggle,
+      rows: document.querySelectorAll('.actual-page .daily-table__record-row').length,
+      activity: document.querySelector('.actual-page .daily-table__activity')?.textContent?.trim(),
+      stored: JSON.parse(localStorage.getItem('timebook.records.v1') || '[]')
+        .find((item) => item.id === 'record-a'),
+    })`);
+    check(
+      actualEdited.expanded === '2026-12-29' &&
+        actualEdited.rows === 1 &&
+        actualEdited.activity === '实际页跨日记录' &&
+        actualEdited.stored?.startTime === '2026-12-29T23:10' &&
+        actualEdited.stored?.endTime === '2026-12-30T01:20' &&
+        actualEdited.stored?.durationMinutes === 130,
+      '实际页可编辑并保存跨日记录，移动后日期与唯一记录同步更新',
     );
 
     await setSummaryData(editFixtureRecords, editFixturePlans);
@@ -4141,7 +4412,7 @@ async function run() {
         plans: JSON.parse(localStorage.getItem('timebook.plans.v1') || '[]')
           .flatMap((plan) => plan.items).length,
         dialogOpen: Boolean(document.querySelector('.record-transfer-dialog')),
-        summaryButtons: document.querySelectorAll('.daily-toggle').length,
+        summaryButtons: document.querySelectorAll('.summary-page .daily-toggle').length,
       };
       Storage.prototype.setItem = window.__timebookOriginalSetItem;
       delete window.__timebookOriginalSetItem;

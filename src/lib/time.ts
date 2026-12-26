@@ -35,6 +35,13 @@ export function formatDateValue(value: string) {
     : '请选择日期';
 }
 
+export function addDaysToDateValue(value: string, days: number) {
+  const date = parseDateValue(value);
+  if (!date) return '';
+  date.setDate(date.getDate() + days);
+  return toDateStamp(date);
+}
+
 export function parseDateTimeLocal(value: string): Date | null {
   if (!value) return null;
   const date = new Date(value);

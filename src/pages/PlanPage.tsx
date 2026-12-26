@@ -315,6 +315,16 @@ export default function PlanPage() {
                     />
                   </div>
                   <div className="plan-row__detail-row">
+                    <Button
+                      tone="secondary"
+                      small
+                      className="plan-row__add"
+                      aria-label={`在第 ${index + 1} 行后添加计划`}
+                      title="在下方添加计划"
+                      onClick={() => addAfter(row.id)}
+                    >
+                      <span aria-hidden="true">＋</span>
+                    </Button>
                     <label className="sr-only" htmlFor={`${row.id}-detail`}>
                       第 {index + 1} 行具体怎么做
                     </label>
@@ -338,18 +348,6 @@ export default function PlanPage() {
                   </div>
                   {error && <p className="form-error plan-row__error" role="alert">{error}</p>}
                 </article>
-                {index === rows.length - 1 && (
-                  <Button
-                    tone="secondary"
-                    small
-                    className="plan-row__add"
-                    aria-label={`在第 ${index + 1} 行后添加计划`}
-                    title="在下方添加计划"
-                    onClick={() => addAfter(row.id)}
-                  >
-                    <span aria-hidden="true">＋</span>
-                  </Button>
-                )}
               </div>
             );
           })}

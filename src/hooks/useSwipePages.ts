@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { CSSProperties } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
-export const SWIPE_ROUTES = ['/', '/plans', '/summary'] as const;
+export const SWIPE_ROUTES = ['/', '/plans', '/summary', '/actual'] as const;
 
 interface Gesture {
   id: number;

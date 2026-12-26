@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { FormEvent, KeyboardEvent } from 'react';
+import type { FormEvent, KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation } from 'react-router-dom';
 import { Button } from '../components/Button';
@@ -7,7 +7,10 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import { useDialogFocus } from '../components/useDialogFocus';
 import { useTimebook } from '../context';
 import {
+  addDaysToDateValue,
+  calculateDurationMinutes,
   calculateClockDurationMinutes,
+  combineDateAndTime,
   formatClockTime,
   formatDateValue,
   formatDuration,
@@ -23,9 +26,15 @@ interface Group {
   key: string;
   label: string;
   records: TimeRecord[];
-  plans: Array<{ item: PlanItem; records: TimeRecord[] }>;
-  unmatched: TimeRecord[];
+  plans: PlanItem[];
+  entries: TimelineEntry[];
 }
+
+type SummaryMode = 'summary' | 'actual';
+
+type TimelineEntry =
+  | { kind: 'plan'; item: PlanItem }
+  | { kind: 'record'; record: TimeRecord };
 
 type EditTarget =
   | { kind: 'plan'; date: string; item: PlanItem }
@@ -33,6 +42,7 @@ type EditTarget =
 
 interface Draft {
   date: string;
+  endDate: string;
   startTime: string;
   endTime: string;
   activity: string;
@@ -49,13 +59,17 @@ const minuteOfDay = (value: string) => {
 };
 const planMinute = (value: string) =>
   Number(value.slice(0, 2)) * 60 + Number(value.slice(3));
+const recordDateValue = (value: string) => {
+  const date = asDate(value);
+  return date ? toDateStamp(date) : '';
+};
 
 function currentPlanKey(day: Group, now: Date): string | null {
   if (day.key !== toDateStamp(now)) return null;
   const currentMinute = now.getHours() * 60 + now.getMinutes();
   let selected: PlanItem | null = null;
   let latestStart = -1;
-  for (const { item } of day.plans) {
+  for (const item of day.plans) {
     const start = planMinute(item.startTime);
     const end = planMinute(item.endTime);
     if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) {
@@ -72,7 +86,39 @@ function currentPlanKey(day: Group, now: Date): string | null {
   return selected ? entryKey('plan', selected.id) : null;
 }
 
-function groups(records: TimeRecord[], plans: DailyPlan[]): Group[] {
+function timeline(
+  items: PlanItem[],
+  records: TimeRecord[],
+  mode: SummaryMode,
+): TimelineEntry[] {
+  if (mode === 'actual') return records.map((record) => ({ kind: 'record', record }));
+  const entries: TimelineEntry[] = [];
+  let planIndex = 0;
+  let recordIndex = 0;
+  while (planIndex < items.length || recordIndex < records.length) {
+    const item = items[planIndex];
+    const record = records[recordIndex];
+    if (
+      item && (
+        !record ||
+        planMinute(item.startTime) <= minuteOfDay(record.startTime)
+      )
+    ) {
+      entries.push({ kind: 'plan', item });
+      planIndex += 1;
+    } else if (record) {
+      entries.push({ kind: 'record', record });
+      recordIndex += 1;
+    }
+  }
+  return entries;
+}
+
+function groups(
+  records: TimeRecord[],
+  plans: DailyPlan[],
+  mode: SummaryMode,
+): Group[] {
   const byDate = new Map<string, TimeRecord[]>();
   records.forEach((record) => {
     const date = asDate(record.startTime);
@@ -80,7 +126,9 @@ function groups(records: TimeRecord[], plans: DailyPlan[]): Group[] {
     byDate.set(key, [...(byDate.get(key) ?? []), record]);
   });
   const planByDate = new Map(plans.map((plan) => [plan.date, plan]));
-  const keys = new Set([...byDate.keys(), ...planByDate.keys()]);
+  const keys = new Set(
+    mode === 'actual' ? [...byDate.keys()] : [...byDate.keys(), ...planByDate.keys()],
+  );
 
   return [...keys].map((key) => {
     const dayRecords = [...(byDate.get(key) ?? [])].sort(
@@ -92,24 +140,14 @@ function groups(records: TimeRecord[], plans: DailyPlan[]): Group[] {
       .sort((a, b) =>
         a.item.startTime.localeCompare(b.item.startTime) || a.index - b.index)
       .map(({ item }) => item);
-    const matched = new Set<string>();
-    const planRows = items.map((item) => {
-      const start = planMinute(item.startTime);
-      const matchedRecords = dayRecords.filter((record) => {
-        const match = minuteOfDay(record.startTime) >= start;
-        if (match) matched.add(record.id);
-        return match;
-      });
-      return { item, records: matchedRecords };
-    });
     return {
       key,
       label: key === 'invalid'
         ? '日期无效'
         : plan ? formatDateValue(key) : formatRecordDate(dayRecords[0].startTime),
       records: dayRecords,
-      plans: planRows,
-      unmatched: dayRecords.filter((record) => !matched.has(record.id)),
+      plans: mode === 'actual' ? [] : items,
+      entries: timeline(items, dayRecords, mode),
     };
   }).sort((a, b) =>
     a.key === 'invalid' ? 1 : b.key === 'invalid' ? -1 : b.key.localeCompare(a.key));
@@ -133,8 +171,15 @@ function SummaryEditDialog({
   const closeTimerRef = useRef<number | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [closing, setClosing] = useState(false);
-  const [date, setDate] = useState(target.date === 'invalid' ? '' : target.date);
   const source = target.kind === 'plan' ? target.item : target.record;
+  const [date, setDate] = useState(
+    target.kind === 'plan'
+      ? target.date === 'invalid' ? '' : target.date
+      : recordDateValue(source.startTime),
+  );
+  const [endDate, setEndDate] = useState(
+    target.kind === 'plan' ? target.date : recordDateValue(source.endTime),
+  );
   const [startTime, setStartTime] = useState(
     target.kind === 'plan' ? source.startTime : formatClockTime(source.startTime),
   );
@@ -177,9 +222,17 @@ function SummaryEditDialog({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const duration = calculateClockDurationMinutes(startTime, endTime);
-    const message = !parseDateValue(date)
-      ? '请选择有效日期'
+    const startDate = parseDateValue(date);
+    const finishDate = parseDateValue(target.kind === 'plan' ? date : endDate);
+    const startDateTime = startDate ? combineDateAndTime(startDate, startTime) : null;
+    const endDateTime = finishDate ? combineDateAndTime(finishDate, endTime) : null;
+    const duration = target.kind === 'plan'
+      ? calculateClockDurationMinutes(startTime, endTime)
+      : startDateTime && endDateTime
+        ? calculateDurationMinutes(startDateTime, endDateTime)
+        : null;
+    const message = !startDate || (target.kind === 'record' && !finishDate)
+      ? target.kind === 'plan' ? '请选择有效日期' : '请选择有效的开始和结束日期'
       : duration === null
         ? '请选择完整的开始时间和结束时间'
         : duration < 0
@@ -195,11 +248,36 @@ function SummaryEditDialog({
     }
     closeAfterAnimation(() => onSave({
       date,
+      endDate: target.kind === 'plan' ? date : endDate,
       startTime,
       endTime,
       activity: activity.trim(),
       detail: detail.trim(),
     }));
+  }
+
+  function changeStartTime(value: string) {
+    setStartTime(value);
+    if (
+      target.kind === 'record' && date && date === endDate &&
+      calculateClockDurationMinutes(value, endTime) !== null &&
+      (calculateClockDurationMinutes(value, endTime) ?? 0) < 0
+    ) {
+      setEndDate(addDaysToDateValue(date, 1));
+    }
+    setError('');
+  }
+
+  function changeEndTime(value: string) {
+    setEndTime(value);
+    if (
+      target.kind === 'record' && date && date === endDate &&
+      calculateClockDurationMinutes(startTime, value) !== null &&
+      (calculateClockDurationMinutes(startTime, value) ?? 0) < 0
+    ) {
+      setEndDate(addDaysToDateValue(date, 1));
+    }
+    setError('');
   }
 
   return createPortal(
@@ -233,49 +311,57 @@ function SummaryEditDialog({
           </button>
         </div>
         <form className="habit-sheet__form" onSubmit={submit} noValidate>
-          <div className="field">
-            <label className="sr-only" htmlFor={`${id}-date`}>日期</label>
-            <input
-              id={`${id}-date`}
-              className="summary-edit-date"
-              type="date"
-              value={date}
-              aria-invalid={Boolean(error)}
-              onChange={(event) => {
-                setDate(event.target.value);
-                setError('');
-              }}
-            />
-          </div>
+          {target.kind === 'plan' && (
+            <div className="field">
+              <label className="sr-only" htmlFor={`${id}-date`}>日期</label>
+              <input
+                id={`${id}-date`}
+                className="summary-edit-date"
+                type="date"
+                value={date}
+                aria-invalid={Boolean(error)}
+                onChange={(event) => {
+                  setDate(event.target.value);
+                  setError('');
+                }}
+              />
+            </div>
+          )}
           <div className="summary-edit-times">
-            <div className="field">
-              <label className="sr-only" htmlFor={`${id}-start`}>开始时间</label>
-              <input
-                id={`${id}-start`}
-                type="time"
-                step={60}
-                value={startTime}
-                aria-invalid={Boolean(error)}
-                onChange={(event) => {
-                  setStartTime(event.target.value);
-                  setError('');
-                }}
-              />
-            </div>
-            <div className="field">
-              <label className="sr-only" htmlFor={`${id}-end`}>结束时间</label>
-              <input
-                id={`${id}-end`}
-                type="time"
-                step={60}
-                value={endTime}
-                aria-invalid={Boolean(error)}
-                onChange={(event) => {
-                  setEndTime(event.target.value);
-                  setError('');
-                }}
-              />
-            </div>
+            {([
+              ['start', '开始', date, setDate, startTime, changeStartTime],
+              ['end', '结束', endDate, setEndDate, endTime, changeEndTime],
+            ] as const).map(([part, label, dateValue, dateSetter, timeValue, timeSetter]) => (
+              <div className="field summary-edit-time-field" key={part}>
+                {target.kind === 'record' && (
+                  <label className="summary-edit-record-date">
+                    <span>{formatDateValue(dateValue)}</span>
+                    <input
+                      id={`${id}-${part}-date`}
+                      type="date"
+                      value={dateValue}
+                      aria-label={`${label}日期`}
+                      aria-invalid={Boolean(error)}
+                      onChange={(event) => {
+                        dateSetter(event.target.value);
+                        setError('');
+                      }}
+                    />
+                  </label>
+                )}
+                <label className="sr-only" htmlFor={`${id}-${part}-time`}>
+                  {label}时间
+                </label>
+                <input
+                  id={`${id}-${part}-time`}
+                  type="time"
+                  step={60}
+                  value={timeValue}
+                  aria-invalid={Boolean(error)}
+                  onChange={(event) => timeSetter(event.target.value)}
+                />
+              </div>
+            ))}
           </div>
           <div className="field">
             <label className="sr-only" htmlFor={`${id}-activity`}>
@@ -389,9 +475,14 @@ function RecordRow({
   );
 }
 
-export default function DailySummaryPage() {
+export default function DailySummaryPage({
+  mode = 'summary',
+}: {
+  mode?: SummaryMode;
+}) {
   const { records, setRecords, plans, setPlans } = useTimebook();
   const location = useLocation();
+  const rootRef = useRef<HTMLElement>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [editing, setEditing] = useState<EditTarget | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
@@ -400,7 +491,21 @@ export default function DailySummaryPage() {
     token: number;
   } | null>(null);
   const scrollTokenRef = useRef(0);
-  const days = useMemo(() => groups(records, plans), [plans, records]);
+  const tapStartRef = useRef<{
+    pointerType: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const lastTapRef = useRef<{
+    pointerType: string;
+    time: number;
+    x: number;
+    y: number;
+  } | null>(null);
+  const actual = mode === 'actual';
+  const activePath = actual ? '/actual' : '/summary';
+  const titleId = `${mode}-page-title`;
+  const days = useMemo(() => groups(records, plans, mode), [mode, plans, records]);
 
   useEffect(() => {
     if (expanded && !days.some((day) => day.key === expanded)) setExpanded(null);
@@ -409,21 +514,27 @@ export default function DailySummaryPage() {
   useEffect(() => {
     if (!selectedPlan) return;
     const exists = days.some((day) =>
-      day.plans.some(({ item }) => entryKey('plan', item.id) === selectedPlan));
+      day.plans.some((item) => entryKey('plan', item.id) === selectedPlan));
     if (!exists) setSelectedPlan(null);
   }, [days, selectedPlan]);
 
   useEffect(() => {
-    if (location.pathname === '/summary') return;
+    if (location.pathname === activePath) return;
     setSelectedPlan(null);
     setScrollRequest(null);
-  }, [location.pathname]);
+  }, [activePath, location.pathname]);
+
+  useEffect(() => {
+    tapStartRef.current = null;
+    lastTapRef.current = null;
+  }, [expanded]);
 
   useEffect(() => {
     if (!expanded || !scrollRequest) return;
     const frame = window.requestAnimationFrame(() => {
-      const scrollBox = document.querySelector<HTMLElement>('.summary-scroll-box');
-      const row = [...document.querySelectorAll<HTMLElement>('[data-summary-entry]')]
+      const root = rootRef.current;
+      const scrollBox = root?.querySelector<HTMLElement>('.summary-scroll-box');
+      const row = [...(root?.querySelectorAll<HTMLElement>('[data-summary-entry]') ?? [])]
         .find((item) => item.dataset.summaryEntry === scrollRequest.key);
       if (scrollBox && row) {
         const boxRect = scrollBox.getBoundingClientRect();
@@ -450,14 +561,18 @@ export default function DailySummaryPage() {
     return () => window.cancelAnimationFrame(frame);
   }, [expanded, scrollRequest]);
 
+  function collapseDay() {
+    setExpanded(null);
+    setSelectedPlan(null);
+    setScrollRequest(null);
+  }
+
   function toggleDay(day: Group) {
     if (expanded === day.key) {
-      setExpanded(null);
-      setSelectedPlan(null);
-      setScrollRequest(null);
+      collapseDay();
       return;
     }
-    const selected = currentPlanKey(day, new Date());
+    const selected = actual ? null : currentPlanKey(day, new Date());
     setExpanded(day.key);
     setSelectedPlan(selected);
     setScrollRequest(selected
@@ -465,19 +580,74 @@ export default function DailySummaryPage() {
       : null);
   }
 
+  function tapTarget(target: EventTarget | null) {
+    return !(
+      target instanceof Element &&
+      target.closest(
+        'button,a,input,textarea,select,label,.is-interactive,[role="dialog"]',
+      )
+    );
+  }
+
+  function startTap(event: ReactPointerEvent<HTMLElement>) {
+    if (
+      !expanded || !event.isPrimary ||
+      (event.pointerType === 'mouse' && event.button !== 0) ||
+      !tapTarget(event.target)
+    ) {
+      tapStartRef.current = null;
+      return;
+    }
+    tapStartRef.current = {
+      pointerType: event.pointerType,
+      x: event.clientX,
+      y: event.clientY,
+    };
+  }
+
+  function finishTap(event: ReactPointerEvent<HTMLElement>) {
+    const start = tapStartRef.current;
+    tapStartRef.current = null;
+    if (
+      !start || !expanded || start.pointerType !== event.pointerType ||
+      Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10
+    ) {
+      lastTapRef.current = null;
+      return;
+    }
+    const current = {
+      pointerType: event.pointerType,
+      time: performance.now(),
+      x: event.clientX,
+      y: event.clientY,
+    };
+    const previous = lastTapRef.current;
+    if (
+      previous && previous.pointerType === current.pointerType &&
+      current.time - previous.time <= 350 &&
+      Math.hypot(current.x - previous.x, current.y - previous.y) <= 24
+    ) {
+      lastTapRef.current = null;
+      collapseDay();
+      return;
+    }
+    lastTapRef.current = current;
+  }
+
   function focusAfterChange(key: string | null, date: string) {
     window.setTimeout(() => {
+      const root = rootRef.current;
       if (key) {
-        const row = [...document.querySelectorAll<HTMLElement>('[data-summary-entry]')]
+        const row = [...(root?.querySelectorAll<HTMLElement>('[data-summary-entry]') ?? [])]
           .find((item) => item.dataset.summaryEntry === key);
         if (row) {
           row.focus();
           return;
         }
       }
-      const toggle = [...document.querySelectorAll<HTMLButtonElement>('[data-date-toggle]')]
+      const toggle = [...(root?.querySelectorAll<HTMLButtonElement>('[data-date-toggle]') ?? [])]
         .find((item) => item.dataset.dateToggle === date);
-      (toggle ?? document.getElementById('summary-title'))?.focus();
+      (toggle ?? root?.querySelector<HTMLElement>(`#${titleId}`))?.focus();
     }, 0);
   }
 
@@ -539,14 +709,15 @@ export default function DailySummaryPage() {
     target: Extract<EditTarget, { kind: 'record' }>,
     draft: Draft,
   ) {
-    const durationMinutes =
-      calculateClockDurationMinutes(draft.startTime, draft.endTime) ?? 0;
+    const startTime = `${draft.date}T${draft.startTime}`;
+    const endTime = `${draft.endDate}T${draft.endTime}`;
+    const durationMinutes = calculateDurationMinutes(startTime, endTime) ?? 0;
     setRecords((current) => current.map((record) =>
       record.id === target.record.id
         ? {
             ...record,
-            startTime: `${draft.date}T${draft.startTime}`,
-            endTime: `${draft.date}T${draft.endTime}`,
+            startTime,
+            endTime,
             activity: draft.activity,
             detail: draft.detail,
             durationMinutes,
@@ -572,21 +743,36 @@ export default function DailySummaryPage() {
   }
 
   return (
-    <section className="page-content summary-page" aria-labelledby="summary-title">
-      <h1 id="summary-title" className="sr-only" tabIndex={-1}>每日总结</h1>
+    <section
+      ref={rootRef}
+      className={`page-content ${actual ? 'actual-page' : 'summary-page'}`}
+      aria-labelledby={titleId}
+      onPointerDown={startTap}
+      onPointerUp={finishTap}
+      onPointerCancel={() => {
+        tapStartRef.current = null;
+      }}
+    >
+      <h1 id={titleId} className="sr-only" tabIndex={-1}>
+        {actual ? '实际' : '每日总结'}
+      </h1>
       <div className="scroll-box summary-scroll-box">
         {!days.length ? (
           <div className="empty-state empty-state--roomy">
-            <p>还没有计划或记录</p>
-            <span>保存每日计划或完成一次计时后，每日总结会出现在这里。</span>
+            <p>{actual ? '还没有记录' : '还没有计划或记录'}</p>
+            <span>
+              {actual
+                ? '完成一次计时后，实际记录会出现在这里。'
+                : '保存每日计划或完成一次计时后，每日总结会出现在这里。'}
+            </span>
           </div>
         ) : (
           <div className="daily-list">
             {days.map((day) => {
               const open = expanded === day.key;
-              const panelId = `daily-panel-${day.key}`;
+              const panelId = `${mode}-daily-panel-${day.key}`;
               const meta = [
-                day.plans.length ? `${day.plans.length}项计划` : '',
+                !actual && day.plans.length ? `${day.plans.length}项计划` : '',
                 day.records.length ? `${day.records.length}条记录` : '',
               ].filter(Boolean).join(' · ');
               return (
@@ -608,20 +794,32 @@ export default function DailySummaryPage() {
                       <h2 className="daily-panel__date">{day.label}</h2>
                       <div className="daily-table-wrap">
                         <table className="daily-table">
-                          {day.plans.map(({ item, records: matches }) => {
-                            const key = entryKey('plan', item.id);
-                            const current = selectedPlan === key;
-                            const edit = () => setEditing({
-                              kind: 'plan',
-                              date: day.key,
-                              item,
-                            });
-                            return (
-                              <tbody className="daily-table__plan-group" key={`${day.key}-${item.id}`}>
+                          <tbody className="daily-table__timeline-group">
+                            {day.entries.map((entry) => {
+                              if (entry.kind === 'record') {
+                                return (
+                                  <RecordRow
+                                    record={entry.record}
+                                    date={day.key}
+                                    onOpen={setEditing}
+                                    key={`record:${entry.record.id}`}
+                                  />
+                                );
+                              }
+                              const { item } = entry;
+                              const key = entryKey('plan', item.id);
+                              const current = selectedPlan === key;
+                              const edit = () => setEditing({
+                                kind: 'plan',
+                                date: day.key,
+                                item,
+                              });
+                              return (
                                 <tr
                                   className={`daily-table__plan-row is-interactive${
                                     current ? ' is-current-plan' : ''
                                   }`}
+                                  key={`plan:${item.id}`}
                                   tabIndex={0}
                                   data-summary-entry={key}
                                   aria-current={current ? 'time' : undefined}
@@ -646,29 +844,9 @@ export default function DailySummaryPage() {
                                     </p>
                                   </td>
                                 </tr>
-                                {matches.map((record) => (
-                                  <RecordRow
-                                    record={record}
-                                    date={day.key}
-                                    onOpen={setEditing}
-                                    key={`${item.id}-${record.id}`}
-                                  />
-                                ))}
-                              </tbody>
-                            );
-                          })}
-                          {day.unmatched.length > 0 && (
-                            <tbody className="daily-table__unmatched-group">
-                              {day.unmatched.map((record) => (
-                                <RecordRow
-                                  record={record}
-                                  date={day.key}
-                                  onOpen={setEditing}
-                                  key={`unmatched-${record.id}`}
-                                />
-                              ))}
-                            </tbody>
-                          )}
+                              );
+                            })}
+                          </tbody>
                         </table>
                       </div>
                     </div>

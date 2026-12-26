@@ -6,6 +6,8 @@ import Toast from '../components/Toast';
 import { useTimebook } from '../context';
 import { createId } from '../lib/storage';
 import {
+  addDaysToDateValue,
+  calculateDurationMinutes,
   calculateClockDurationMinutes,
   combineDateAndTime,
   formatDateValue,
@@ -29,7 +31,8 @@ const labels: HabitTemplateLabels = {
 export default function TimerPage() {
   const { habits, setHabits, setRecords } = useTimebook();
   const [now] = useState(() => new Date());
-  const [date, setDate] = useState(() => toDateStamp(now));
+  const [startDate, setStartDate] = useState(() => toDateStamp(now));
+  const [endDate, setEndDate] = useState(() => toDateStamp(now));
   const [start, setStart] = useState(() => toTimeValue(now));
   const [end, setEnd] = useState(() => toTimeValue(now));
   const [activity, setActivity] = useState('');
@@ -45,7 +48,13 @@ export default function TimerPage() {
     onApply: applyHabit,
     labels,
   });
-  const duration = calculateClockDurationMinutes(start, end);
+  const parsedStartDate = parseDateValue(startDate);
+  const parsedEndDate = parseDateValue(endDate);
+  const datedStart = parsedStartDate ? combineDateAndTime(parsedStartDate, start) : null;
+  const datedEnd = parsedEndDate ? combineDateAndTime(parsedEndDate, end) : null;
+  const duration = datedStart && datedEnd
+    ? calculateDurationMinutes(datedStart, datedEnd)
+    : null;
   const earlier = duration !== null && duration < 0;
   const missing = duration === null;
 
@@ -67,25 +76,42 @@ export default function TimerPage() {
     navigator.vibrate?.(10);
   }
 
+  function changeStartTime(value: string) {
+    setStart(value);
+    if (
+      startDate && startDate === endDate &&
+      calculateClockDurationMinutes(value, end) !== null &&
+      (calculateClockDurationMinutes(value, end) ?? 0) < 0
+    ) {
+      setEndDate(addDaysToDateValue(startDate, 1));
+    }
+    setError('');
+  }
+
+  function changeEndTime(value: string) {
+    setEnd(value);
+    if (
+      startDate && startDate === endDate &&
+      calculateClockDurationMinutes(start, value) !== null &&
+      (calculateClockDurationMinutes(start, value) ?? 0) < 0
+    ) {
+      setEndDate(addDaysToDateValue(startDate, 1));
+    }
+    setError('');
+  }
+
   function submit() {
     setError('');
-    if (missing) return setError('请选择完整的开始时间和结束时间');
+    if (missing) return setError('请选择完整的开始和结束日期与时间');
     if (earlier) return setError('结束时间不能早于开始时间');
-    const recordDate = parseDateValue(date);
-    if (!recordDate) return setError('请选择当前日期');
     const name = activity.trim();
     if (!name) return setError('请填写做了什么事情');
-    const datedStart = combineDateAndTime(recordDate, start);
-    const datedEnd = combineDateAndTime(recordDate, end);
-    if (!datedStart || !datedEnd) {
-      return setError('请选择完整的开始时间和结束时间');
-    }
 
     const savedAt = new Date();
     const record: TimeRecord = {
       id: createId(),
-      startTime: datedStart,
-      endTime: datedEnd,
+      startTime: datedStart!,
+      endTime: datedEnd!,
       activity: name,
       detail: detail.trim(),
       durationMinutes: duration ?? 0,
@@ -93,7 +119,9 @@ export default function TimerPage() {
     };
     setRecords((current) => [...current, record]);
     const resetTime = toTimeValue(savedAt);
-    setDate(toDateStamp(savedAt));
+    const resetDate = toDateStamp(savedAt);
+    setStartDate(resetDate);
+    setEndDate(resetDate);
     setStart(resetTime);
     setEnd(resetTime);
     setActivity('');
@@ -118,41 +146,42 @@ export default function TimerPage() {
         noValidate
       >
         <div className="time-grid">
-          <div className="current-date-picker">
-            <label className="current-date-control">
-              <span className="current-date-control__prefix">当前日期：</span>
-              <span className="current-date-control__value">{formatDateValue(date)}</span>
-              <input
-                id="record-date"
-                className="current-date-control__input"
-                type="date"
-                value={date}
-                aria-invalid={!date}
-                onChange={(event) => {
-                  setDate(event.target.value);
-                  setError('');
-                }}
-              />
-            </label>
-          </div>
           {([
-            ['start-time', '开始时间', start, setStart],
-            ['end-time', '结束时间', end, setEnd],
-          ] as const).map(([id, label, value, setter]) => (
-            <div className="field" key={id}>
-              <label className="sr-only" htmlFor={id}>{label}</label>
-              <input
-                id={id}
-                type="time"
-                step={60}
-                value={value}
-                onChange={(event) => {
-                  setter(event.target.value);
-                  setError('');
-                }}
-                aria-invalid={missing || earlier}
-                aria-describedby={earlier ? 'time-error' : undefined}
-              />
+            ['start', '开始', startDate, setStartDate, start, changeStartTime],
+            ['end', '结束', endDate, setEndDate, end, changeEndTime],
+          ] as const).map(([part, label, dateValue, dateSetter, timeValue, timeSetter]) => (
+            <div className="time-field" key={part}>
+              <label className="current-date-control timer-date-control">
+                <span className="current-date-control__value">
+                  {formatDateValue(dateValue)}
+                </span>
+                <input
+                  id={`${part}-date`}
+                  className="current-date-control__input"
+                  type="date"
+                  value={dateValue}
+                  aria-label={`${label}日期`}
+                  aria-invalid={!dateValue}
+                  onChange={(event) => {
+                    dateSetter(event.target.value);
+                    setError('');
+                  }}
+                />
+              </label>
+              <div className="field">
+                <label className="sr-only" htmlFor={`${part}-time`}>{label}时间</label>
+                <input
+                  id={`${part}-time`}
+                  type="time"
+                  step={60}
+                  value={timeValue}
+                  onChange={(event) => {
+                    timeSetter(event.target.value);
+                  }}
+                  aria-invalid={missing || earlier}
+                  aria-describedby={earlier ? 'time-error' : undefined}
+                />
+              </div>
             </div>
           ))}
         </div>

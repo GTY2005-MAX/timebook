@@ -17,6 +17,7 @@ const NAV = [
   ['/', '事项', TimerPage],
   ['/plans', '计划', PlanPage],
   ['/summary', '总结', DailySummaryPage],
+  ['/actual', '实际', () => <DailySummaryPage mode="actual" />],
 ] as const;
 
 function Panel({ active, children }: { active: boolean; children: ReactNode }) {
